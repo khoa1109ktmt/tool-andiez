@@ -79,7 +79,8 @@
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="NavBorder" Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="7" Padding="{TemplateBinding Padding}" RenderTransformOrigin="0.5,0.5">
+                                CornerRadius="7" Padding="{TemplateBinding Padding}"
+                                RenderTransformOrigin="0.5,0.5">
                             <Border.RenderTransform>
                                 <ScaleTransform x:Name="NavPressScale" ScaleX="1" ScaleY="1"/>
                             </Border.RenderTransform>
@@ -97,10 +98,14 @@
                                 <Trigger.EnterActions>
                                     <BeginStoryboard HandoffBehavior="SnapshotAndReplace">
                                         <Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="NavPressScale" Storyboard.TargetProperty="ScaleX" To="0.97" Duration="0:0:0.09">
+                                            <DoubleAnimation Storyboard.TargetName="NavPressScale"
+                                                             Storyboard.TargetProperty="ScaleX" To="0.97"
+                                                             Duration="0:0:0.09">
                                                 <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
                                             </DoubleAnimation>
-                                            <DoubleAnimation Storyboard.TargetName="NavPressScale" Storyboard.TargetProperty="ScaleY" To="0.97" Duration="0:0:0.09">
+                                            <DoubleAnimation Storyboard.TargetName="NavPressScale"
+                                                             Storyboard.TargetProperty="ScaleY" To="0.97"
+                                                             Duration="0:0:0.09">
                                                 <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
                                             </DoubleAnimation>
                                         </Storyboard>
@@ -109,10 +114,14 @@
                                 <Trigger.ExitActions>
                                     <BeginStoryboard HandoffBehavior="SnapshotAndReplace">
                                         <Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="NavPressScale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.18">
+                                            <DoubleAnimation Storyboard.TargetName="NavPressScale"
+                                                             Storyboard.TargetProperty="ScaleX" To="1"
+                                                             Duration="0:0:0.18">
                                                 <DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.18"/></DoubleAnimation.EasingFunction>
                                             </DoubleAnimation>
-                                            <DoubleAnimation Storyboard.TargetName="NavPressScale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.18">
+                                            <DoubleAnimation Storyboard.TargetName="NavPressScale"
+                                                             Storyboard.TargetProperty="ScaleY" To="1"
+                                                             Duration="0:0:0.18">
                                                 <DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.18"/></DoubleAnimation.EasingFunction>
                                             </DoubleAnimation>
                                         </Storyboard>
@@ -208,7 +217,7 @@
             </StackPanel>
             <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <TextBlock Text="Design by Andiez" Foreground="#F59E0B" FontSize="12" HorizontalAlignment="Right" FontWeight="SemiBold"/>
-                <TextBlock x:Name="AdminLabel" Text="Administrator" Foreground="#9CA3AF" FontSize="10" HorizontalAlignment="Right" Margin="0,4,0,0"/>
+                <TextBlock x:Name="AdminLabel" Text="Signed in" Foreground="#9CA3AF" FontSize="10" HorizontalAlignment="Right" Margin="0,4,0,0"/>
                 <Button x:Name="LogoutButton" Content="Đăng xuất" Click="Logout_Click" Padding="10,5" Margin="0,5,0,0" HorizontalAlignment="Right" FontSize="10"/>
             </StackPanel>
         </Grid>
@@ -290,3 +299,52 @@
                                     <Button Grid.Column="3" Style="{StaticResource GaugeActionButton}" ToolTip="Check SSD health and optimize drives" Click="SsdGauge_Click"><local:CircularGauge x:Name="MainSsdGauge" Label="SSD HEALTH" ValueText="N/A" DetailText="Click to check health" GaugeSize="170" StrokeThickness="12" Accent="#F59E0B" HorizontalAlignment="Center"/></Button>
                                 </Grid>
                             </Border>
+                            <Border x:Name="ProgressPanel" Visibility="Collapsed" Background="#202938" BorderBrush="#334155" BorderThickness="1" CornerRadius="9" Padding="11" Margin="0,0,0,10">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,7">
+                                        <TextBlock x:Name="ProgressLabel" Text="Ready" Foreground="#202938" FontSize="11"/>
+                                        <TextBlock x:Name="ProgressPercent" Text="0%" Foreground="#F59E0B" FontWeight="Bold" DockPanel.Dock="Right"/>
+                                    </DockPanel>
+                                    <ProgressBar x:Name="OperationProgress" Minimum="0" Maximum="100" Value="0" Height="8" Background="#334155" Foreground="#F59E0B" BorderThickness="0"/>
+                                </StackPanel>
+                            </Border>
+                            <Border x:Name="CrackUninstallPanel" Visibility="Collapsed" Background="#26364B" BorderBrush="#6F8EAD" BorderThickness="1" CornerRadius="9" Padding="12" Margin="0,0,0,10">
+                                <StackPanel>
+                                    <TextBlock Text="CRACK KEY REMOVAL" Foreground="#67D5F2" FontSize="13" FontWeight="Bold"/>
+                                    <TextBlock Text="Chỉ hiển thị sản phẩm có key đáng ngờ đủ điều kiện xem xét. Mỗi key đều được hiển thị thông tin và yêu cầu xác nhận riêng trước khi gỡ." Foreground="#CBD5E1" FontSize="11" TextWrapping="Wrap" Margin="0,5,0,9"/>
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                        <Button x:Name="UninstallCrackKeysButton" Tag="WINDOWS" Content="GỠ KEY WINDOWS" Click="UninstallCrackKeys_Click" MinWidth="150" Margin="0,0,8,0" Background="#3A2630" BorderBrush="#A85A68" Foreground="#FFE4E6"/>
+                                        <Button x:Name="UninstallOfficeCrackKeyButton" Tag="OFFICE" Content="GỠ KEY OFFICE" Click="UninstallCrackKeys_Click" MinWidth="150" Background="#3A2630" BorderBrush="#A85A68" Foreground="#FFE4E6"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                            <DataGrid x:Name="ProcessGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" Visibility="Visible" Height="300" Margin="0,4,0,10">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="PROCESS" Binding="{Binding Name}" Width="*"/>
+                                    <DataGridTextColumn Header="PID" Binding="{Binding Id}" Width="75"/>
+                                    <DataGridTextColumn Header="RAM (MB)" Binding="{Binding RamMb}" Width="100"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <TextBox x:Name="OutputBox" Visibility="Collapsed" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="#111C30" Foreground="#E5E7EB" BorderBrush="#334155" BorderThickness="1" Padding="14" MinHeight="180" FontFamily="Segoe UI" FontSize="12"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                    <Border Grid.Row="4" BorderBrush="#334155" BorderThickness="0,1,0,0" Padding="0,9,0,0" Margin="0,7,0,0">
+                        <TextBlock x:Name="StatusText" Text="Ready" Foreground="#F59E0B" FontSize="10"/>
+                    </Border>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <Grid Grid.Row="3" Margin="4,12,4,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="Changes to Windows settings require confirmation. Backups are stored in %ProgramData%\WindowsToolkit."
+                       Foreground="#64798E" FontSize="10" VerticalAlignment="Center"/>
+            <TextBlock x:Name="VersionText" Grid.Column="1" Text="Version 0.1.0"
+                       Foreground="#536A80" FontSize="10" FontWeight="SemiBold"
+                       HorizontalAlignment="Right" VerticalAlignment="Center" Margin="16,0,0,0"/>
+        </Grid>
+    </Grid>
+</Window>

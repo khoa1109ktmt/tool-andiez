@@ -295,14 +295,15 @@ public sealed class ToolkitService
     }
 
     private static string[] FindOfficeLicenseScripts() =>
-    [
+    new[]
+    {
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Microsoft Office", "root", "Office16", "OSPP.VBS"),
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Microsoft Office", "Office16", "OSPP.VBS"),
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Microsoft Office", "Office15", "OSPP.VBS"),
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft Office", "root", "Office16", "OSPP.VBS"),
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft Office", "Office16", "OSPP.VBS"),
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft Office", "Office15", "OSPP.VBS")
-    ].Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    }.Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
     private static string RunOfficeLicenseCommand(string script, string argument, out int exitCode)
     {

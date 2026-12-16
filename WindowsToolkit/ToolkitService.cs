@@ -471,7 +471,7 @@ public sealed class ToolkitService
             var parts = raw.Split('|');
             var media = parts.Length > 0 ? parts[0].Trim() : "UNKNOWN";
             var label = media.Equals("SSD", StringComparison.OrdinalIgnoreCase) ? "SSD" : "DISK";
-            if (parts.Length >= 3 && double.TryParse(parts[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var wear) && wear >= 0 && wear <= 100)
+            if (parts.Length >= 3 && double.TryParse(parts[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var wear) && wear > 0 && wear <= 100)
             {
                 var health = 100d - wear;
                 return (true, health, $"{health:0}%", detail, label);
@@ -485,7 +485,7 @@ public sealed class ToolkitService
     {
         var report = new StringBuilder($"DISK HEALTH MONITOR • {DateTime.Now:yyyy-MM-dd HH:mm:ss}\r\n");
         report.AppendLine("SMART / STORAGE RELIABILITY");
-        report.AppendLine("A health percentage is shown only when Windows exposes a valid Wear value (percentage of endurance consumed). It is calculated as 100 - Wear.");
+        report.AppendLine("A health estimate is shown only when Windows exposes a non-zero Wear value (percentage of endurance consumed). It is calculated as 100 - Wear. A reported Wear value of 0 is treated as unavailable because some storage drivers return 0 as an unsupported/default placeholder; this avoids displaying a misleading 100%. A genuinely new drive may therefore show N/A until a trustworthy SMART source is available.");
         report.AppendLine("If the controller, driver or USB/RAID bridge does not expose this value, the percentage is marked unavailable; it is never guessed.\r\n");
 
         var found = false;
@@ -501,7 +501,7 @@ public sealed class ToolkitService
                 report.AppendLine($"DRIVE: {parts[0]}");
                 report.AppendLine($"MEDIA: {parts[1]}   |   CAPACITY: {parts[4]} GB");
                 report.AppendLine($"WINDOWS HEALTH: {parts[2]}   |   STATUS: {parts[3]}");
-                if (double.TryParse(parts[5], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var wear) && wear >= 0 && wear <= 100)
+                if (double.TryParse(parts[5], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var wear) && wear > 0 && wear <= 100)
                     report.AppendLine($"HEALTH ESTIMATE: {100d - wear:0.#}% remaining  (wear used: {wear:0.#}%)");
                 else
                     report.AppendLine("HEALTH PERCENTAGE: Not available from this drive/controller (no reliable Wear value).");

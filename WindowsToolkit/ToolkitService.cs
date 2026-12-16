@@ -62,6 +62,20 @@ public sealed class ToolkitService
         }
         catch { return "Processor name unavailable"; }
     }
+    public string GetCpuSpeedText()
+    {
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(@"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0");
+            var raw = key?.GetValue("~MHz") ?? key?.GetValue("MHz");
+            if (raw is not null && double.TryParse(raw.ToString(), System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var mhz) && mhz > 0)
+                return $"Base {mhz / 1000d:0.00} GHz";
+        }
+        catch { }
+        return "Speed N/A";
+    }
+
     public double GetCpuLoad()
     {
         try

@@ -361,6 +361,26 @@ public partial class MainWindow : Window
             progress.Report("10|Checking Windows activation status...");
             var report = await Task.Run(() => _tools.GetLicenseSecurityReport(progress));
             progress.Report("100|License and security scan completed.");
+
+            var warningItems = new List<string>();
+            if (Regex.IsMatch(report, @"Activation:\s*(Unlicensed|Non-genuine grace period|Notification state)", RegexOptions.IgnoreCase))
+                warningItems.Add("Windows: trạng thái kích hoạt không hợp lệ hoặc cần xác minh.");
+            if (Regex.IsMatch(report, @"LICENSE STATUS:.*(UNLICENSED|NOTIFICATIONS|NON-GENUINE|NON_GENUINE)", RegexOptions.IgnoreCase))
+                warningItems.Add("Microsoft Office: trạng thái bản quyền không hợp lệ hoặc cần xác minh.");
+            if (report.Contains("[REVIEW]", StringComparison.OrdinalIgnoreCase))
+                warningItems.Add("Phát hiện dấu vết công cụ kích hoạt không chính thống (cần kiểm tra thủ công).");
+
+            if (warningItems.Count > 0)
+            {
+                var details = string.Join(Environment.NewLine, warningItems.Select(item => "• " + item));
+                MessageBox.Show(
+                    "WARNING – Bạn đang sử dụng phần mềm Microsoft có dấu hiệu không bản quyền hoặc cần xác minh.\r\n\r\n" +
+                    details +
+                    "\r\n\r\nLưu ý: Đây là cảnh báo dựa trên dấu hiệu kiểm tra, không phải kết luận pháp lý. KMS/Volume License của tổ chức có thể hoàn toàn hợp lệ. Hãy xem báo cáo chi tiết trong Windows Toolkit.",
+                    "Windows Toolkit • License & Security Warning",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
             return report;
         });
         AddAction("Open Windows Activation settings", () => Process.Start(new ProcessStartInfo("ms-settings:activation") { UseShellExecute = true }));

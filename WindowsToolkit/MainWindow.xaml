@@ -347,7 +347,7 @@
                             </Border>
                             <Border x:Name="CrackUninstallPanel" Visibility="Collapsed" Background="#26364B" BorderBrush="#6F8EAD" BorderThickness="1" CornerRadius="9" Padding="12" Margin="0,0,0,10">
                                 <StackPanel>
-                                    <TextBlock Text="CRACK KEY REMOVAL" Foreground="#67D5F2" FontSize="13" FontWeight="Bold"/>
+                                    <TextBlock Text="GỠ KHÓA KÍCH HOẠT ĐÁNG NGỜ" Foreground="#67D5F2" FontSize="13" FontWeight="Bold"/>
                                     <TextBlock Text="Chỉ hiển thị sản phẩm có key đáng ngờ đủ điều kiện xem xét. Mỗi key đều được hiển thị thông tin và yêu cầu xác nhận riêng trước khi gỡ." Foreground="#CBD5E1" FontSize="11" TextWrapping="Wrap" Margin="0,5,0,9"/>
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                         <Button x:Name="UninstallCrackKeysButton" Tag="WINDOWS" Content="GỠ KEY WINDOWS" Click="UninstallCrackKeys_Click" MinWidth="150" Margin="0,0,8,0" Background="#3A2630" BorderBrush="#A85A68" Foreground="#FFE4E6"/>
@@ -379,7 +379,7 @@
             </Grid.ColumnDefinitions>
             <TextBlock Grid.Column="0" Text="Thay đổi thiết lập Windows luôn cần xác nhận. Chỉ lưu bản sao lưu cần thiết để có thể khôi phục."
                        Foreground="#64798E" FontSize="10" VerticalAlignment="Center"/>
-            <TextBlock x:Name="VersionText" Grid.Column="1" Text="Version"
+            <TextBlock x:Name="VersionText" Grid.Column="1" Text="Phiên bản"
                        Foreground="#536A80" FontSize="10" FontWeight="SemiBold"
                        HorizontalAlignment="Right" VerticalAlignment="Center" Margin="16,0,0,0"/>
         </Grid>

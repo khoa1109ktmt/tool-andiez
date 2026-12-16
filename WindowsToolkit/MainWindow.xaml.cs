@@ -415,8 +415,8 @@ public partial class MainWindow : Window
     private void Cleaner_Click(object s, RoutedEventArgs e)
     {
         SetPage("Dọn rác & bộ nhớ đệm", "Quét và dọn tệp tạm cùng bộ nhớ đệm của ứng dụng được hỗ trợ.", "Hãy đóng game, trình duyệt và Discord trước khi dọn. Cache sẽ được tạo lại khi cần nên lần mở game đầu tiên có thể tải chậm hơn. Không xóa cookie, mật khẩu, lịch sử duyệt web, dữ liệu game hay tài liệu cá nhân.");
-        AddAsyncAction("Quét dung lượng cache", async progress => { progress.Report("10|Đang quét các thư mục tạm và cache..."); var result = await Task.Run(() => _tools.ScanCleanup()); progress.Report("100|Đã quét xong."); return result; });
-        AddAsyncAction("Dọn tệp tạm & cache", async progress => { if (!Confirm("Xóa tệp trong các thư mục TEMP và cache đã liệt kê? Tệp đang được sử dụng sẽ được bỏ qua.")) return "Đã hủy thao tác dọn dẹp."; progress.Report("10|Đang dọn tệp tạm và cache..."); var result = await Task.Run(() => _tools.CleanCaches()); progress.Report("100|Đã hoàn tất dọn dẹp."); return result; }, true);
+        AddAsyncAction("Quét dung lượng cache", async progress => { progress.Report("10|Đang quét các thư mục tạm và cache..."); var result = await Task.Run(() => _tools.ScanCleanup(progress)); progress.Report("100|Đã quét xong."); return result; });
+        AddAsyncAction("Dọn tệp tạm & cache", async progress => { if (!Confirm("Xóa tệp trong các thư mục TEMP và cache đã liệt kê? Tệp đang được sử dụng sẽ được bỏ qua.")) return "Đã hủy thao tác dọn dẹp."; progress.Report("10|Đang dọn tệp tạm và cache..."); var result = await Task.Run(() => _tools.CleanCaches(progress)); progress.Report("100|Đã hoàn tất dọn dẹp."); return result; }, true);
         AddAction("Mở cài đặt Bộ nhớ Windows", () => Process.Start(new ProcessStartInfo("ms-settings:storagesense") { UseShellExecute = true }));
     }
     private void Gaming_Click(object s, RoutedEventArgs e)
@@ -429,7 +429,7 @@ public partial class MainWindow : Window
         {
             if (!Confirm("Xóa DirectX Shader Cache và cache đồ họa NVIDIA? Hãy đóng game và ứng dụng 3D trước khi tiếp tục. Cache sẽ tự tạo lại khi cần.")) return "Đã hủy thao tác dọn cache GPU.";
             progress.Report("10|Đang kiểm tra các thư mục cache GPU...");
-            var result = await Task.Run(() => _tools.ClearGpuCache());
+            var result = await Task.Run(() => _tools.ClearGpuCache(progress));
             progress.Report("100|Đã hoàn tất dọn cache GPU.");
             return result;
         }, true);

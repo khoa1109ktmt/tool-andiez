@@ -26,7 +26,16 @@ public partial class MainWindow : Window
         AdminLabel.Text = IsAdministrator() ? "Administrator mode" : "Standard mode";
         var appVersion = Assembly.GetExecutingAssembly().GetName().Version;
         VersionText.Text = $"Version {appVersion?.Major ?? 0}.{appVersion?.Minor ?? 0}.{appVersion?.Build ?? 0}";
-        ShowDashboard();
+        try
+        {
+            ShowDashboard();
+        }
+        catch (Exception ex)
+        {
+            // A telemetry or dashboard snapshot failure must not prevent the whole app opening.
+            SetPage("Dashboard & RAM", "Live system overview • RAM, CPU and NVIDIA GPU telemetry.", "Some startup metrics are unavailable. The app remains open; see the startup log for details.");
+            ShowOutput("Dashboard initialization warning. Windows Toolkit is running in safe mode.\\r\\n" + ex.Message);
+        }
         _metricsTimer.Tick += async (_, _) => await RefreshLiveMetricsAsync();
         Loaded += async (_, _) => { await RefreshLiveMetricsAsync(); _metricsTimer.Start(); await CheckUpdatesQuietlyAsync(); };
         Closed += (_, _) => _metricsTimer.Stop();

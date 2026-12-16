@@ -31,7 +31,7 @@
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="ButtonBorder" Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="9" Padding="{TemplateBinding Padding}">
+                                CornerRadius="8" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                               VerticalAlignment="Center"/>
                         </Border>
@@ -68,10 +68,10 @@
             <Setter Property="BorderBrush" Value="#7896B5"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="HorizontalContentAlignment" Value="Left"/>
-            <Setter Property="Padding" Value="12,10"/>
-            <Setter Property="Margin" Value="0,0,0,7"/>
-            <Setter Property="MinHeight" Value="48"/>
-            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Padding" Value="9,7"/>
+            <Setter Property="Margin" Value="0,0,0,5"/>
+            <Setter Property="MinHeight" Value="41"/>
+            <Setter Property="FontSize" Value="11"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="IsTabStop" Value="False"/>
@@ -80,7 +80,7 @@
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="NavBorder" Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="9" Padding="{TemplateBinding Padding}"
+                                CornerRadius="8" Padding="{TemplateBinding Padding}"
                                 RenderTransformOrigin="0.5,0.5">
                             <Border.RenderTransform>
                                 <ScaleTransform x:Name="NavPressScale" ScaleX="1" ScaleY="1"/>
@@ -91,7 +91,7 @@
                                         Background="#FFF7ED" Opacity="0" Margin="0,4,0,4"/>
                                 <ContentPresenter VerticalAlignment="Center"
                                                   HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                                  Margin="8,0,0,0"/>
+                                                  Margin="5,0,0,0"/>
                             </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -107,7 +107,32 @@
                                 </MultiDataTrigger.Conditions>
                                 <Setter TargetName="NavBorder" Property="Background" Value="#4C6B8F"/>
                                 <Setter TargetName="NavBorder" Property="BorderBrush" Value="#FDBA74"/>
-                                <Setter TargetName="NavAccent" Property="Opacity" Value="0.55"/>
+                                <Setter TargetName="NavAccent" Property="Opacity" Value="0.75"/>
+                                <MultiDataTrigger.EnterActions>
+                                    <BeginStoryboard x:Name="NavRgbHover" HandoffBehavior="SnapshotAndReplace">
+                                        <Storyboard>
+                                            <ColorAnimationUsingKeyFrames Storyboard.TargetName="NavBorder"
+                                                Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)"
+                                                Duration="0:0:2.4" RepeatBehavior="Forever">
+                                                <LinearColorKeyFrame Value="#315A78" KeyTime="0:0:0"/>
+                                                <LinearColorKeyFrame Value="#245B67" KeyTime="0:0:0.8"/>
+                                                <LinearColorKeyFrame Value="#4A4778" KeyTime="0:0:1.6"/>
+                                                <LinearColorKeyFrame Value="#315A78" KeyTime="0:0:2.4"/>
+                                            </ColorAnimationUsingKeyFrames>
+                                            <ColorAnimationUsingKeyFrames Storyboard.TargetName="NavBorder"
+                                                Storyboard.TargetProperty="(Border.BorderBrush).(SolidColorBrush.Color)"
+                                                Duration="0:0:2.4" RepeatBehavior="Forever">
+                                                <LinearColorKeyFrame Value="#42D7F5" KeyTime="0:0:0"/>
+                                                <LinearColorKeyFrame Value="#50E3B2" KeyTime="0:0:0.8"/>
+                                                <LinearColorKeyFrame Value="#B69CFF" KeyTime="0:0:1.6"/>
+                                                <LinearColorKeyFrame Value="#42D7F5" KeyTime="0:0:2.4"/>
+                                            </ColorAnimationUsingKeyFrames>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </MultiDataTrigger.EnterActions>
+                                <MultiDataTrigger.ExitActions>
+                                    <StopStoryboard BeginStoryboardName="NavRgbHover"/>
+                                </MultiDataTrigger.ExitActions>
                             </MultiDataTrigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Trigger.EnterActions>
@@ -208,7 +233,7 @@
             <Setter Property="GridLinesVisibility" Value="None"/>
             <Setter Property="HeadersVisibility" Value="Column"/>
             <Setter Property="CanUserResizeRows" Value="False"/>
-            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontSize" Value="11"/>
         </Style>
     </Window.Resources>
 
@@ -227,7 +252,7 @@
                 <Border Width="5" Height="42" CornerRadius="3" Background="#6F8EAD" Margin="0,0,13,0"/>
                 <StackPanel>
                     <TextBlock Text="Windows Toolkit" FontSize="29" FontWeight="Bold" Foreground="#E5E7EB"/>
-                    <TextBlock Text="PC MAINTENANCE  •  DIAGNOSTICS  •  OPTIMIZATION" Foreground="#9CA3AF" FontSize="10" Margin="1,4,0,0"/>
+                    <TextBlock Text="BẢO TRÌ PC  •  CHẨN ĐOÁN  •  TỐI ƯU" Foreground="#9CA3AF" FontSize="10" Margin="1,4,0,0"/>
                 </StackPanel>
             </StackPanel>
             <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -250,41 +275,41 @@
 
         <!-- Fixed navigation on the left; only the work area on the right scrolls. -->
         <Grid Grid.Row="2">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="250"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-            <Border Grid.Column="0" Background="#202938" BorderBrush="#334155" BorderThickness="1" CornerRadius="14" Padding="13" Margin="0,0,14,0">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="218"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <Border Grid.Column="0" Background="#202938" BorderBrush="#334155" BorderThickness="1" CornerRadius="12" Padding="9" Margin="0,0,10,0">
                 <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                    <StackPanel Grid.Row="0" Margin="7,5,7,14">
-                        <TextBlock Style="{StaticResource NavLabel}" Text="WORKSPACE" Foreground="#F59E0B" FontSize="10" FontWeight="Bold"/>
+                    <StackPanel Grid.Row="0" Margin="5,3,5,9">
+                        <TextBlock Style="{StaticResource NavLabel}" Text="KHU VỰC CÔNG CỤ" Foreground="#F59E0B" FontSize="10" FontWeight="Bold"/>
                         <TextBlock Style="{StaticResource NavLabel}" Text="Toolbox" Foreground="#E5E7EB" FontSize="20" FontWeight="Bold" Margin="0,4,0,0"/>
                     </StackPanel>
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False">
                         <StackPanel>
-                            <Button x:Name="DashboardNavButton" Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Dashboard_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="DASH" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Dashboard &amp; RAM" FontSize="9" Opacity="0.78"/></StackPanel></Button>
-                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Services_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="SVC" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Services Manager" FontSize="9" Opacity="0.78"/></StackPanel></Button>
-                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Cleaner_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="JCC" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Junk &amp; Cache Cleaner" FontSize="9" Opacity="0.78"/></StackPanel></Button>
-                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Gaming_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="GFX" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Gaming &amp; Graphics" FontSize="9" Opacity="0.78"/></StackPanel></Button>
-                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Network_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="NET" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Network Diagnostics" FontSize="9" Opacity="0.78"/></StackPanel></Button>
-                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Repair_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="WREP" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Windows Repair" FontSize="9" Opacity="0.78"/></StackPanel></Button>
-                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Restore_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="REST" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Restore Center" FontSize="9" Opacity="0.78"/></StackPanel></Button>
-                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="CpuFix_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="CPU" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="CPU Safe Check" FontSize="9" Opacity="0.78"/></StackPanel></Button>
-                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Disk_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="DISK" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Disk Health &amp; Optimize" FontSize="9" Opacity="0.78"/></StackPanel></Button>
-                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="License_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="SEC" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="License &amp; Security Check" FontSize="9" Opacity="0.78"/></StackPanel></Button>
-                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Drivers_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="DRV" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Driver Scanner" FontSize="9" Opacity="0.78"/></StackPanel></Button>
+                            <Button x:Name="DashboardNavButton" Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Dashboard_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="DASH" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Tổng quan &amp; RAM" FontSize="9" Opacity="0.78"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Services_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="SVC" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Quản lý dịch vụ" FontSize="9" Opacity="0.78"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Cleaner_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="JCC" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Dọn rác &amp; bộ nhớ đệm" FontSize="9" Opacity="0.78"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Gaming_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="GFX" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Game &amp; đồ họa" FontSize="9" Opacity="0.78"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Network_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="NET" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Chẩn đoán mạng" FontSize="9" Opacity="0.78"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Repair_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="WREP" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Sửa lỗi Windows" FontSize="9" Opacity="0.78"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Restore_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="REST" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Trung tâm khôi phục" FontSize="9" Opacity="0.78"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="CpuFix_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="CPU" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Kiểm tra CPU" FontSize="9" Opacity="0.78"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Disk_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="DISK" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Sức khỏe &amp; tối ưu ổ đĩa" FontSize="9" Opacity="0.78"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="License_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="SEC" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Bản quyền &amp; bảo mật" FontSize="9" Opacity="0.78"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Drivers_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="DRV" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Quét trình điều khiển" FontSize="9" Opacity="0.78"/></StackPanel></Button>
                             <Separator Background="#334155" Margin="4,8,4,8"/>
-                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Update_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="UPDATE" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Update Center" FontSize="9" Opacity="0.78"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Update_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="UPDATE" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Cập nhật ứng dụng" FontSize="9" Opacity="0.78"/></StackPanel></Button>
                         </StackPanel>
                     </ScrollViewer>
                     <Border Grid.Row="2" Background="#26364B" CornerRadius="9" Padding="10" Margin="2,12,2,1">
                         <StackPanel>
-                            <TextBlock Text="SYSTEM CARE" Foreground="#F59E0B" FontSize="10" FontWeight="Bold"/>
-                            <TextBlock Text="Review changes before applying." Foreground="#536A80" FontSize="10" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                            <TextBlock Text="CHĂM SÓC HỆ THỐNG" Foreground="#F59E0B" FontSize="10" FontWeight="Bold"/>
+                            <TextBlock Text="Xem lại thay đổi trước khi áp dụng." Foreground="#536A80" FontSize="10" TextWrapping="Wrap" Margin="0,4,0,0"/>
                         </StackPanel>
                     </Border>
                 </Grid>
             </Border>
 
-            <Border x:Name="ContentCard" Grid.Column="1" Background="{StaticResource ContentGradient}" BorderBrush="#334155" BorderThickness="1" CornerRadius="14" Padding="22" Opacity="1" RenderTransformOrigin="0.5,0.5">
+            <Border x:Name="ContentCard" Grid.Column="1" Background="{StaticResource ContentGradient}" BorderBrush="#334155" BorderThickness="1" CornerRadius="12" Padding="16" Opacity="1" RenderTransformOrigin="0.5,0.5">
                 <Border.RenderTransform><TranslateTransform x:Name="PageTransitionOffset" Y="0"/></Border.RenderTransform>
                 <Grid>
                     <Grid.RowDefinitions>
@@ -299,7 +324,7 @@
                         <TextBlock x:Name="PageDescription" Text="Monitor memory and review the busiest processes." Foreground="#9CA3AF" Margin="0,4,0,0" FontSize="11"/>
                         <Border Height="2" Width="48" Background="#6F8EAD" HorizontalAlignment="Left" CornerRadius="1" Margin="0,9,0,0"/>
                     </StackPanel>
-                    <Border Grid.Row="1" Background="{StaticResource PanelSoftGradient}" CornerRadius="8" Padding="10" Margin="0,0,0,8">
+                    <Border Grid.Row="1" Background="{StaticResource PanelSoftGradient}" CornerRadius="8" Padding="8" Margin="0,0,0,7">
                         <TextBlock x:Name="ActionHint" Text="Choose a tool from the left navigation." TextWrapping="Wrap" Foreground="#CBD5E1" FontSize="11"/>
                     </Border>
                     <WrapPanel Grid.Row="2" x:Name="ActionPanel" Margin="0,0,0,8"/>
@@ -355,7 +380,7 @@
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0" Text="Changes to Windows settings require confirmation. Backups are stored in %ProgramData%\WindowsToolkit."
+            <TextBlock Grid.Column="0" Text="Thay đổi thiết lập Windows luôn cần xác nhận. Chỉ lưu bản sao lưu cần thiết để có thể khôi phục."
                        Foreground="#64798E" FontSize="10" VerticalAlignment="Center"/>
             <TextBlock x:Name="VersionText" Grid.Column="1" Text="Version"
                        Foreground="#536A80" FontSize="10" FontWeight="SemiBold"

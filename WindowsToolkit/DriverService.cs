@@ -64,7 +64,7 @@ $result | ConvertTo-Json -Depth 5 -Compress
 
     public string CreateDriverReport(IProgress<string>? progress = null)
     {
-        progress?.Report("25|Scanning Plug and Play devices and signed driver inventory...");
+        progress?.Report("25|Đang quét thiết bị Plug and Play và danh sách driver đã ký...");
         var json = RunPowerShell(InventoryScript);
         var inventory = JsonSerializer.Deserialize<Inventory>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
             ?? throw new InvalidOperationException("Windows returned an empty hardware inventory.");
@@ -109,15 +109,15 @@ $result | ConvertTo-Json -Depth 5 -Compress
         report.AppendLine("- Driver freshness must be checked against the exact PC model, hardware ID and OEM release notes.");
         report.AppendLine("- Use the manufacturer's official support page or Windows Optional Updates. Avoid third-party driver-pack sites.");
         report.AppendLine("- The serial number is displayed locally only; Windows Toolkit does not upload it.");
-        progress?.Report("95|Preparing driver report...");
+        progress?.Report("95|Đang chuẩn bị kết quả quét driver...");
         // Kết quả chỉ hiển thị trong ứng dụng, không tạo tệp báo cáo.
-        progress?.Report("100|Hardware and driver scan completed.");
+        progress?.Report("100|Đã hoàn tất quét phần cứng và driver.");
         return report.ToString();
     }
 
     public string CreateMissingDriverReport(IProgress<string>? progress = null)
     {
-        progress?.Report("30|Identifying devices with no installed driver (Code 28)...");
+        progress?.Report("30|Đang tìm thiết bị chưa cài driver (mã lỗi 28)...");
         var json = RunPowerShell(InventoryScript);
         var inventory = JsonSerializer.Deserialize<Inventory>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
             ?? throw new InvalidOperationException("Windows returned an empty hardware inventory.");
@@ -149,9 +149,9 @@ $result | ConvertTo-Json -Depth 5 -Compress
         report.AppendLine();
         report.AppendLine("Download drivers only from the PC manufacturer's official support page or Windows Optional Updates.");
         report.AppendLine("The serial number is not displayed or uploaded.");
-        progress?.Report("90|Preparing missing-driver results...");
+        progress?.Report("90|Đang tổng hợp thiết bị thiếu driver...");
         // Kết quả chỉ hiển thị trong ứng dụng, không tạo tệp báo cáo.
-        progress?.Report("100|Missing-driver scan completed.");
+        progress?.Report("100|Đã hoàn tất quét driver còn thiếu.");
         return report.ToString();
     }
 

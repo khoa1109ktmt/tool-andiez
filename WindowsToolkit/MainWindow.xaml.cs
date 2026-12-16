@@ -7,6 +7,8 @@ using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Win32;
 using System.Text.RegularExpressions;
+using System.Globalization;
+using System.Windows.Threading;
 
 namespace WindowsToolkit;
 
@@ -14,13 +16,17 @@ public partial class MainWindow : Window
 {
     private readonly ToolkitService _tools = new();
     private readonly UpdateService _updater = new();
+    private readonly DispatcherTimer _metricsTimer = new() { Interval = TimeSpan.FromSeconds(3) };
+    private bool _metricsRefreshing;
     public MainWindow()
     {
         InitializeComponent();
         CreateDesktopShortcutIfMissing();
         AdminLabel.Text = IsAdministrator() ? "Administrator mode" : "Standard mode";
         ShowDashboard();
-        Loaded += async (_, _) => await CheckUpdatesQuietlyAsync();
+        _metricsTimer.Tick += async (_, _) => await RefreshLiveMetricsAsync();
+        Loaded += async (_, _) => { await RefreshLiveMetricsAsync(); _metricsTimer.Start(); await CheckUpdatesQuietlyAsync(); };
+        Closed += (_, _) => _metricsTimer.Stop();
     }
 
     private static void CreateDesktopShortcutIfMissing()
@@ -65,6 +71,7 @@ public partial class MainWindow : Window
     private void SetPage(string title, string description, string hint, bool grid = false)
     {
         PageTitle.Text = title; PageDescription.Text = description; ActionHint.Text = hint;
+        DashboardMeters.Visibility = Visibility.Collapsed; MiniMetricsPanel.Visibility = Visibility.Visible;
         ActionPanel.Children.Clear(); ProgressPanel.Visibility = Visibility.Collapsed; ProcessGrid.Visibility = grid ? Visibility.Visible : Visibility.Collapsed;
         OutputBox.Visibility = grid ? Visibility.Collapsed : Visibility.Visible; OutputBox.Clear();
     }
@@ -114,7 +121,8 @@ public partial class MainWindow : Window
     }
     private void ShowDashboard()
     {
-        SetPage("Dashboard & RAM", "Scan memory-heavy apps and safely close selected user applications.", "Optimize RAM scans visible user apps using significant memory. You decide which apps to close; the toolkit never force-kills them. Optional services are handled separately with a backup and confirmation.", true);
+        SetPage("Dashboard & RAM", "Live system overview • RAM, CPU and NVIDIA GPU telemetry.", "Live gauges refresh automatically. GPU temperature and VRAM are read from NVIDIA driver telemetry; unavailable values are shown explicitly, never estimated.", true);
+        DashboardMeters.Visibility = Visibility.Visible; MiniMetricsPanel.Visibility = Visibility.Collapsed;
         AddAction("Refresh RAM & processes", RefreshDashboard);
         AddAction("Scan & Optimize RAM", OptimizeRam, true);
         AddAction("Inspect optional services", () => ShowOutput(_tools.GetServiceReport()));
@@ -160,15 +168,102 @@ public partial class MainWindow : Window
     private void RefreshDashboard()
     {
         var m = _tools.GetMemory();
-        RamValue.Text = $"{m.UsedGb:0.0} / {m.TotalGb:0.0} GB";
-        RamSub.Text = $"{m.Percent:0}% used • {m.AvailableGb:0.0} GB available";
-        CpuValue.Text = $"{_tools.GetCpuLoad():0}%";
-        CpuSub.Text = _tools.GetCpuName();
+        UpdateGauge(MiniRamGauge, m.Percent, $"{m.Percent:0}%", $"{m.UsedGb:0.0}/{m.TotalGb:0.0} GB");
+        UpdateGauge(MainRamGauge, m.Percent, $"{m.Percent:0}%", $"{m.UsedGb:0.0} / {m.TotalGb:0.0} GB used");
+        var cpu = _tools.GetCpuLoad();
+        UpdateGauge(MiniCpuGauge, cpu, $"{cpu:0}%", "Processor");
+        UpdateGauge(MainCpuGauge, cpu, $"{cpu:0}%", _tools.GetCpuName());
         OsValue.Text = _tools.GetWindowsName();
         MachineValue.Text = Environment.MachineName;
         ProcessGrid.ItemsSource = _tools.GetTopProcesses();
         StatusText.Text = "Snapshot updated • " + DateTime.Now.ToString("HH:mm:ss");
     }
+    private static void UpdateGauge(CircularGauge gauge, double percent, string value, string detail)
+    {
+        gauge.Percent = Math.Clamp(percent, 0, 100);
+        gauge.ValueText = value;
+        gauge.DetailText = detail;
+    }
+
+    private async Task RefreshLiveMetricsAsync()
+    {
+        if (_metricsRefreshing) return;
+        _metricsRefreshing = true;
+        try
+        {
+            var snapshot = await Task.Run(() =>
+            {
+                var memory = _tools.GetMemory();
+                var cpu = _tools.GetCpuLoad();
+                var gpu = ReadNvidiaTelemetry();
+                return (memory, cpu, gpu);
+            });
+            var m = snapshot.memory;
+            UpdateGauge(MiniRamGauge, m.Percent, $"{m.Percent:0}%", $"{m.UsedGb:0.0}/{m.TotalGb:0.0} GB");
+            UpdateGauge(MainRamGauge, m.Percent, $"{m.Percent:0}%", $"{m.UsedGb:0.0} / {m.TotalGb:0.0} GB used");
+            UpdateGauge(MiniCpuGauge, snapshot.cpu, $"{snapshot.cpu:0}%", "Processor");
+            UpdateGauge(MainCpuGauge, snapshot.cpu, $"{snapshot.cpu:0}%", _tools.GetCpuName());
+            var gpu = snapshot.gpu;
+            var gpuText = gpu.Available ? $"{gpu.Usage:0}%" : "N/A";
+            var gpuDetail = gpu.Available
+                ? $"{gpu.Temperature:0} °C • VRAM {gpu.MemoryUsed:0}/{gpu.MemoryTotal:0} MB"
+                : "NVIDIA telemetry unavailable";
+            UpdateGauge(MiniGpuGauge, gpu.Available ? gpu.Usage : double.NaN, gpuText,
+                gpu.Available ? $"{gpu.Temperature:0} °C • {gpu.MemoryUsed:0}/{gpu.MemoryTotal:0} MB" : "No driver data");
+            UpdateGauge(MainGpuGauge, gpu.Available ? gpu.Usage : double.NaN, gpuText, gpuDetail);
+            if (PageTitle.Text == "Dashboard & RAM")
+            {
+                RamValue.Text = $"{m.UsedGb:0.0} / {m.TotalGb:0.0} GB";
+                RamSub.Text = $"{m.Percent:0}% used • {m.AvailableGb:0.0} GB available";
+                CpuValue.Text = $"{snapshot.cpu:0}%";
+                CpuSub.Text = _tools.GetCpuName();
+                OsValue.Text = _tools.GetWindowsName();
+                MachineValue.Text = Environment.MachineName;
+            }
+        }
+        catch (Exception ex) { StatusText.Text = "Live monitor: " + ex.Message; }
+        finally { _metricsRefreshing = false; }
+    }
+
+    private sealed record GpuTelemetry(bool Available, double Usage, double Temperature, double MemoryUsed, double MemoryTotal);
+
+    private static GpuTelemetry ReadNvidiaTelemetry()
+    {
+        var candidates = new[]
+        {
+            "nvidia-smi",
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "NVIDIA Corporation", "NVSMI", "nvidia-smi.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "DriverStore", "FileRepository")
+        };
+        foreach (var candidate in candidates.Take(2))
+        {
+            try
+            {
+                var psi = new ProcessStartInfo(candidate)
+                {
+                    UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true,
+                    CreateNoWindow = true
+                };
+                psi.ArgumentList.Add("--query-gpu=utilization.gpu,temperature.gpu,memory.used,memory.total");
+                psi.ArgumentList.Add("--format=csv,noheader,nounits");
+                using var process = Process.Start(psi);
+                if (process is null) continue;
+                var outputTask = process.StandardOutput.ReadToEndAsync();
+                if (!process.WaitForExit(1800)) { process.Kill(true); continue; }
+                var output = outputTask.GetAwaiter().GetResult().Trim();
+                var values = output.Split(',').Select(v => v.Trim()).ToArray();
+                if (values.Length < 4 || values.Any(v => v.Equals("[N/A]", StringComparison.OrdinalIgnoreCase))) continue;
+                if (double.TryParse(values[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var usage) &&
+                    double.TryParse(values[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var temp) &&
+                    double.TryParse(values[2], NumberStyles.Float, CultureInfo.InvariantCulture, out var used) &&
+                    double.TryParse(values[3], NumberStyles.Float, CultureInfo.InvariantCulture, out var total))
+                    return new(true, Math.Clamp(usage, 0, 100), temp, used, total);
+            }
+            catch { }
+        }
+        return new(false, 0, 0, 0, 0);
+    }
+
     private void Dashboard_Click(object s, RoutedEventArgs e) => ShowDashboard();
     private void Services_Click(object s, RoutedEventArgs e)
     {

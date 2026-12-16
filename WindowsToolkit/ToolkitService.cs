@@ -28,9 +28,9 @@ public sealed class ToolkitService
     ];
     private static string DataDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "WindowsToolkit");
     private static string BaselineFile => Path.Combine(DataDir, "service-baseline.json");
-    private static string LogFile => Path.Combine(DataDir, "WindowsToolkit.log");
     private static void EnsureData() => Directory.CreateDirectory(DataDir);
-    private static void Log(string s) { EnsureData(); File.AppendAllText(LogFile, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {s}{Environment.NewLine}"); }
+    // Nhật ký tệp đã được loại bỏ: mọi kết quả được trả về giao diện ứng dụng.
+    private static void Log(string s) { }
     private static bool IsAdmin() => new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
     private static void RequireAdmin() { if (!IsAdmin()) throw new InvalidOperationException("Run Windows Toolkit as Administrator to perform this operation."); }
     private static string Run(string file, string args, int timeout = 120000)
@@ -137,7 +137,7 @@ public sealed class ToolkitService
     {
         var b = new StringBuilder($"CPU / PROCESS REPORT • {DateTime.Now}\r\nWindows: {GetWindowsName()}\r\n\r\n");
         foreach (var p in GetTopProcesses()) b.AppendLine($"{p.Name,-35} PID {p.Id,7}  RAM {p.RamMb,8:0.0} MB");
-        var result = b.ToString(); EnsureData(); File.WriteAllText(Path.Combine(DataDir, $"CPU_Report_{DateTime.Now:yyyyMMdd_HHmmss}.txt"), result); return result;
+        return b.ToString();
     }
     private sealed record ServiceBaseline(string Name, int StartValue, bool WasRunning);
     private static int? ReadStartValue(string name)
@@ -678,11 +678,7 @@ public sealed class ToolkitService
         report.AppendLine("• This audit checks Windows Software Protection Platform, standard Office OSPP scripts and common activation-tool traces. It does not recursively search every file or extract full product keys.");
         report.AppendLine("• For definitive entitlement, compare the result with the purchase receipt, Microsoft account, device OEM records or your organization's licensing administrator.");
 
-        EnsureData();
-        var file = Path.Combine(DataDir, $"LicenseAudit_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
-        File.WriteAllText(file, report.ToString());
-        Log("Read-only Windows and Office license audit completed.");
-        report.AppendLine($"\r\nReport saved to: {file}");
+        report.AppendLine("\r\nKết quả quét được hiển thị ngay trong Windows Toolkit; không tạo tệp báo cáo.");
         progress?.Report("100|License audit completed.");
         return report.ToString();
     }
@@ -950,11 +946,7 @@ public sealed class ToolkitService
         }
 
         report.AppendLine("\r\nIMPORTANT: Wear is a device-reported endurance value and is not available on every HDD, SSD, NVMe, RAID or USB enclosure. Windows HealthStatus alone is not converted into a percentage. Back up important data promptly if Windows reports Warning/Unhealthy, or if SMART reports uncorrected errors.");
-        EnsureData();
-        var file = Path.Combine(DataDir, $"DiskHealth_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
-        File.WriteAllText(file, report.ToString());
-        Log("Detailed disk health and reliability report generated.");
-        report.AppendLine($"\r\nReport saved to: {file}");
+        report.AppendLine("\r\nBáo cáo sức khỏe ổ đĩa được hiển thị ngay trong ứng dụng; không tạo tệp báo cáo.");
         return report.ToString();
     }
 
@@ -1023,10 +1015,7 @@ public sealed class ToolkitService
         }
 
         report.AppendLine("\r\nWindows Optimize Drives selected the operation appropriate to each media type (for example, retrim for SSDs and defragmentation for HDDs when appropriate).");
-        EnsureData();
-        var file = Path.Combine(DataDir, $"DriveOptimize_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
-        await File.WriteAllTextAsync(file, report.ToString());
-        report.AppendLine($"\r\nReport saved to: {file}");
+        report.AppendLine("\r\nKết quả tối ưu ổ đĩa đã được hiển thị trong ứng dụng; không tạo tệp báo cáo.");
         progress?.Report("100|Drive optimization completed.");
         return report.ToString();
     }
@@ -1159,8 +1148,6 @@ try {{
     public async Task<string> RunSystemRepairAsync(IProgress<string>? progress = null)
     {
         RequireAdmin();
-        EnsureData();
-        var file = Path.Combine(DataDir, $"Repair_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
         var report = new StringBuilder($"WINDOWS REPAIR REPORT • {DateTime.Now:yyyy-MM-dd HH:mm:ss}\r\n");
         var commands = new[]
         {
@@ -1209,15 +1196,13 @@ try {{
             if (stderr.Length > 0) report.AppendLine("ERROR OUTPUT: " + stderr);
             report.AppendLine($"Exit code: {process.ExitCode}");
             report.AppendLine();
-            await File.WriteAllTextAsync(file, report.ToString());
             if (process.ExitCode != 0)
                 report.AppendLine($"NOTICE: {command.Exe} returned exit code {process.ExitCode}. Review the output above.");
         }
 
-        await File.WriteAllTextAsync(file, report.ToString());
         Log("DISM and SFC repair sequence completed.");
-        progress?.Report("Windows repair finished. Open the report to review the result.");
-        return report.ToString() + "\r\nRepair report saved to:\r\n" + file;
+        progress?.Report("100|Đã hoàn tất sửa chữa Windows.");
+        return report.ToString() + "\r\nKết quả được hiển thị trong ứng dụng; không tạo tệp báo cáo.";
     }
     public void OpenBackupFolder() { EnsureData(); Process.Start(new ProcessStartInfo("explorer.exe", $"\\\"{DataDir}\\\"") { UseShellExecute = true }); }
 }

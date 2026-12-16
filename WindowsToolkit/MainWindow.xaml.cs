@@ -148,7 +148,7 @@ public partial class MainWindow : Window
         b.Click += (_, _) => { try { action(); } catch (Exception ex) { ShowOutput("ERROR: " + ex.Message); } };
         ActionPanel.Children.Add(b);
     }
-    private void ShowOutput(string value) { OutputBox.Visibility = Visibility.Visible; ProcessGrid.Visibility = Visibility.Collapsed; OutputBox.Text = value; StatusText.Text = "Completed • " + DateTime.Now.ToString("HH:mm:ss"); }
+    private void ShowOutput(string value) { OutputBox.Visibility = Visibility.Visible; ProcessGrid.Visibility = Visibility.Collapsed; OutputBox.Text = value; StatusText.Text = "Hoàn tất • " + DateTime.Now.ToString("HH:mm:ss"); }
     private void AddAsyncAction(string label, Func<IProgress<string>, Task<string>> action, bool warning = false)
     {
         var b = new Button { Content = FormatMenuTitle(label), MinWidth = 150, Padding = new Thickness(10, 7, 10, 7), FontSize = 11, Margin = new Thickness(0, 0, 6, 6), Background = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#26364B")!, Foreground = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#F1F5F9")!, BorderBrush = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#3A506B")! };
@@ -159,9 +159,9 @@ public partial class MainWindow : Window
             {
                 OutputBox.Visibility = Visibility.Visible;
                 ProcessGrid.Visibility = Visibility.Collapsed;
-                OutputBox.Text = "Please wait...";
+                OutputBox.Text = "Vui lòng chờ...";
                 ProgressPanel.Visibility = Visibility.Visible;
-                OperationProgress.Value = 0; ProgressPercent.Text = "0%"; ProgressLabel.Text = "Starting...";
+                OperationProgress.Value = 0; ProgressPercent.Text = "0%"; ProgressLabel.Text = "Đang khởi chạy...";
                 var progress = new Progress<string>(message =>
                 {
                     var match = Regex.Match(message, @"^(\d{1,3})\|(.*)$");
@@ -180,7 +180,7 @@ public partial class MainWindow : Window
             }
             catch (Exception ex)
             {
-                ShowOutput("OPERATION FAILED\r\n" + ex.Message + "\r\n\r\nCheck that Windows Toolkit is running as Administrator. If the issue continues, send this error to support.");
+                ShowOutput("THAO TÁC THẤT BẠI\r\n" + ex.Message + "\r\n\r\nNếu thao tác cần quyền hệ thống, hãy chạy Windows Toolkit bằng quyền Quản trị viên.");
             }
             finally { b.IsEnabled = true; }
         };
@@ -315,7 +315,7 @@ public partial class MainWindow : Window
         UpdateGauge(MainSsdGauge, _cachedDiskSnapshot.HealthAvailable ? _cachedDiskSnapshot.Health : double.NaN, _cachedDiskSnapshot.ValueText, _cachedDiskSnapshot.Detail);
         MiniSsdGauge.Label = MainSsdGauge.Label = _cachedDiskSnapshot.Label + " HEALTH";
         ProcessGrid.Visibility = Visibility.Collapsed;
-        StatusText.Text = "Snapshot updated • " + DateTime.Now.ToString("HH:mm:ss");
+        StatusText.Text = "Đã cập nhật • " + DateTime.Now.ToString("HH:mm:ss");
     }
     private static void UpdateGauge(CircularGauge gauge, double percent, string value, string detail)
     {
@@ -409,8 +409,8 @@ public partial class MainWindow : Window
     {
         SetPage("Quản lý dịch vụ", "Kiểm tra và quản lý một số dịch vụ Windows tùy chọn.", "Ứng dụng lưu bản sao thiết lập ban đầu trước lần thay đổi đầu tiên. Windows Update, Defender, âm thanh, mạng, RPC, NVIDIA và Print Spooler luôn được bảo vệ.");
         AddAction("Kiểm tra dịch vụ đã chọn", () => ShowOutput(_tools.GetServiceReport()));
-        AddAction("Áp dụng cấu hình dịch vụ tùy chọn", () => { if (Confirm("Apply the optional service profile? The listed services may be changed and some stopped.")) ShowOutput(_tools.ApplyServiceProfile()); }, true);
-        AddAction("Khôi phục thiết lập dịch vụ ban đầu", () => { if (Confirm("Restore the saved service startup settings and original running states?")) ShowOutput(_tools.RestoreServices()); });
+        AddAction("Áp dụng cấu hình dịch vụ tùy chọn", () => { if (Confirm("Áp dụng cấu hình dịch vụ tùy chọn? Các dịch vụ được liệt kê có thể bị thay đổi hoặc dừng.")) ShowOutput(_tools.ApplyServiceProfile()); }, true);
+        AddAction("Khôi phục thiết lập dịch vụ ban đầu", () => { if (Confirm("Khôi phục kiểu khởi động và trạng thái chạy ban đầu của các dịch vụ?")) ShowOutput(_tools.RestoreServices()); });
     }
     private void Cleaner_Click(object s, RoutedEventArgs e)
     {
@@ -462,7 +462,7 @@ public partial class MainWindow : Window
     {
         SetPage("Trung tâm khôi phục", "Quản lý các bản sao lưu cần thiết để hoàn tác thay đổi do ứng dụng thực hiện.", "Bản thiết lập dịch vụ được lưu trước lần chỉnh sửa đầu tiên. Bản sao lưu Registry chỉ dùng để khôi phục khi cần, không tự động nhập lại vào Windows.");
         AddAction("Mở thư mục sao lưu", () => _tools.OpenBackupFolder());
-        AddAction("Khôi phục thiết lập dịch vụ", () => { if (Confirm("Restore the original service startup settings from the saved baseline?")) ShowOutput(_tools.RestoreServices()); });
+        AddAction("Khôi phục thiết lập dịch vụ", () => { if (Confirm("Khôi phục thiết lập khởi động dịch vụ từ bản sao lưu ban đầu?")) ShowOutput(_tools.RestoreServices()); });
         AddAction("Mở ứng dụng khởi động", () => Process.Start(new ProcessStartInfo("ms-settings:startupapps") { UseShellExecute = true }));
         AddAction("Mở cài đặt hiệu ứng hình ảnh", () => Process.Start(new ProcessStartInfo("SystemPropertiesPerformance.exe") { UseShellExecute = true }));
     }

@@ -3,7 +3,6 @@ using System.IO;
 using System.Net.Http;
 using System.Reflection;
 using System.Security.Cryptography;
-using System.Text.Json;
 
 namespace WindowsToolkit;
 
@@ -11,7 +10,8 @@ public sealed record UpdateCheckResult(string CurrentVersion, string LatestVersi
 
 public sealed class UpdateService
 {
-    private const string ReleaseApi = "https://api.github.com/repos/khoa1109ktmt/tool-andiez/releases/latest";
+    private const string LatestChecksumUrl = "https://github.com/khoa1109ktmt/tool-andiez/releases/latest/download/WindowsToolkit.sha256";
+    private const string LatestExecutableUrl = "https://github.com/khoa1109ktmt/tool-andiez/releases/latest/download/WindowsToolkit.exe";
     private static readonly HttpClient Http = CreateClient();
 
     private static HttpClient CreateClient()
@@ -24,24 +24,34 @@ public sealed class UpdateService
 
     public async Task<UpdateCheckResult> CheckAsync()
     {
-        using var response = await Http.GetAsync(ReleaseApi);
-        response.EnsureSuccessStatusCode();
-        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        var root = doc.RootElement;
-        var tag = root.GetProperty("tag_name").GetString() ?? throw new InvalidOperationException("GitHub release has no tag.");
-        var asset = root.GetProperty("assets").EnumerateArray()
-            .FirstOrDefault(a => string.Equals(a.GetProperty("name").GetString(), "WindowsToolkit.exe", StringComparison.OrdinalIgnoreCase));
-        if (asset.ValueKind == JsonValueKind.Undefined) throw new InvalidOperationException("The latest GitHub Release does not contain WindowsToolkit.exe.");
-        var url = asset.GetProperty("browser_download_url").GetString() ?? throw new InvalidOperationException("Download URL is missing.");
-        var digest = asset.TryGetProperty("digest", out var d) ? d.GetString() : null;
-        if (string.IsNullOrWhiteSpace(digest) || !digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("GitHub Release does not provide a SHA-256 digest. Update was not offered for safety.");
+        // Resolve the latest release through GitHub's public download redirect instead
+        // of the rate-limited REST API. This endpoint does not require an API token.
+        using var checksumResponse = await Http.GetAsync(LatestChecksumUrl, HttpCompletionOption.ResponseHeadersRead);
+        checksumResponse.EnsureSuccessStatusCode();
+
+        var resolvedUri = checksumResponse.RequestMessage?.RequestUri
+            ?? throw new InvalidOperationException("GitHub did not provide the resolved release URL.");
+        const string downloadMarker = "/releases/download/";
+        var markerIndex = resolvedUri.AbsolutePath.IndexOf(downloadMarker, StringComparison.OrdinalIgnoreCase);
+        if (markerIndex < 0)
+            throw new InvalidOperationException("Could not identify the latest GitHub Release from its download redirect.");
+
+        var tagStart = markerIndex + downloadMarker.Length;
+        var tagEnd = resolvedUri.AbsolutePath.IndexOf('/', tagStart);
+        if (tagEnd <= tagStart)
+            throw new InvalidOperationException("The latest GitHub Release tag is missing.");
+        var tag = Uri.UnescapeDataString(resolvedUri.AbsolutePath[tagStart..tagEnd]);
+
+        var digest = (await checksumResponse.Content.ReadAsStringAsync()).Trim();
+        if (digest.Length != 64 || !digest.All(Uri.IsHexDigit))
+            throw new InvalidOperationException("The latest release SHA-256 file is invalid. Update was not offered for safety.");
+
         var current = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.1.0";
         var latest = tag.TrimStart('v', 'V');
         var available = Version.TryParse(latest, out var latestVersion) &&
                         Version.TryParse(current, out var currentVersion) && latestVersion > currentVersion;
-        var notes = root.TryGetProperty("body", out var body) ? body.GetString() ?? "No release notes." : "No release notes.";
-        return new UpdateCheckResult(current, latest, available, url, digest["sha256:".Length..], notes);
+        return new UpdateCheckResult(current, latest, available, LatestExecutableUrl, digest.ToLowerInvariant(),
+            "Bản cập nhật Windows Toolkit mới nhất.");
     }
 
     public async Task<string> DownloadAndVerifyAsync(UpdateCheckResult update, IProgress<string>? progress = null)

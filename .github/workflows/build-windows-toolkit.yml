@@ -60,6 +60,11 @@ jobs:
           }
           Write-Host "PASS: Windows Toolkit displayed its application window successfully."
           if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force }
+      - name: Generate SHA-256 checksum for updater
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash "publish/WindowsToolkit.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -Path "publish/WindowsToolkit.sha256" -Value $hash -NoNewline -Encoding ascii
       - uses: actions/upload-artifact@v4
         with:
           name: Windows-Toolkit-win-x64
@@ -72,5 +77,7 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: Windows Toolkit v0.1.${{ github.run_number }}
           generate_release_notes: true
-          files: publish/WindowsToolkit.exe
+          files: |
+            publish/WindowsToolkit.exe
+            publish/WindowsToolkit.sha256
           fail_on_unmatched_files: true

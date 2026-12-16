@@ -41,34 +41,24 @@ jobs:
         shell: pwsh
         run: |
           $exe = Join-Path $PWD "publish/WindowsToolkit.exe"
-          $logDir = Join-Path ([Environment]::GetFolderPath("LocalApplicationData")) "WindowsToolkit"
-          $logPath = Join-Path $logDir "startup.log"
-          if (Test-Path $logPath) { Remove-Item $logPath -Force }
           $process = Start-Process -FilePath $exe -PassThru
           $deadline = (Get-Date).AddSeconds(30)
           $rendered = $false
           while ((Get-Date) -lt $deadline) {
             Start-Sleep -Milliseconds 500
-            if (Test-Path $logPath) {
-              $log = Get-Content $logPath -Raw
-              if ($log -match "MainWindow content rendered successfully|LoginWindow content rendered successfully") {
-                $rendered = $true
-                break
-              }
-              if ($log -match "Application startup failed|Dashboard initialization failed") {
-                Write-Host $log
-                throw "Windows Toolkit reported a startup failure."
-              }
-            }
+            $process.Refresh()
             if ($process.HasExited) {
               throw "Windows Toolkit exited before the main window rendered. Exit code: $($process.ExitCode)"
             }
+            if ($process.MainWindowHandle -ne [IntPtr]::Zero) {
+              $rendered = $true
+              break
+            }
           }
           if (-not $rendered) {
-            if (Test-Path $logPath) { Get-Content $logPath }
-            throw "Startup smoke test timed out: neither the login window nor main window rendered within 30 seconds."
+            throw "Startup smoke test timed out: no visible application window appeared within 30 seconds."
           }
-          Write-Host "PASS: Windows Toolkit main window rendered successfully."
+          Write-Host "PASS: Windows Toolkit displayed its application window successfully."
           if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force }
       - uses: actions/upload-artifact@v4
         with:

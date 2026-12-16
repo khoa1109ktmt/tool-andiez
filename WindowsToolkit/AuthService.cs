@@ -1,3 +1,4 @@
+using Microsoft.Win32;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -10,10 +11,12 @@ using System.Text.Json.Serialization;
 
 namespace WindowsToolkit;
 
+public sealed record AuthProgress(int Percent, string Message);
+
 public sealed class AuthService
 {
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
-    private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("WindowsToolkit.Auth.v1");
+    private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("WindowsToolkit.Auth.v2.HWID");
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
     private readonly string _configPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -24,16 +27,11 @@ public sealed class AuthService
 
     private AuthConfiguration? _configuration;
     public AuthProfile? CurrentProfile { get; private set; }
-
     public string ConfigurationPath => _configPath;
 
     public bool IsConfigured
     {
-        get
-        {
-            try { _ = GetConfiguration(); return true; }
-            catch { return false; }
-        }
+        get { try { _ = GetConfiguration(); return true; } catch { return false; } }
     }
 
     private AuthConfiguration GetConfiguration()
@@ -66,27 +64,35 @@ public sealed class AuthService
         return _configuration;
     }
 
-    public async Task<AuthProfile?> TryRestoreSessionAsync()
+    public async Task<AuthProfile?> TryRestoreSessionAsync(IProgress<AuthProgress>? progress = null)
     {
         if (!File.Exists(_sessionPath)) return null;
 
         try
         {
+            progress?.Report(new AuthProgress(10, "Đang kiểm tra thiết bị đã ghi nhớ..."));
             var encrypted = await File.ReadAllBytesAsync(_sessionPath);
             var clear = ProtectedData.Unprotect(encrypted, Entropy, DataProtectionScope.CurrentUser);
-            var oldSession = JsonSerializer.Deserialize<AuthTokenResponse>(clear, JsonOptions);
-            if (oldSession is null || string.IsNullOrWhiteSpace(oldSession.RefreshToken))
+            var saved = JsonSerializer.Deserialize<SavedSession>(clear, JsonOptions);
+            if (saved is null || string.IsNullOrWhiteSpace(saved.DeviceFingerprint) ||
+                !CryptographicOperations.FixedTimeEquals(
+                    Encoding.UTF8.GetBytes(saved.DeviceFingerprint),
+                    Encoding.UTF8.GetBytes(GetDeviceFingerprint())) ||
+                string.IsNullOrWhiteSpace(saved.Token?.RefreshToken))
             {
                 ClearSavedSession();
                 return null;
             }
 
+            progress?.Report(new AuthProgress(35, "Thiết bị hợp lệ. Đang làm mới phiên đăng nhập..."));
             var refreshed = await SendAuthAsync<AuthTokenResponse>(
                 "/auth/v1/token?grant_type=refresh_token",
-                new { refresh_token = oldSession.RefreshToken });
+                new { refresh_token = saved.Token.RefreshToken });
 
-            SaveSession(refreshed);
+            progress?.Report(new AuthProgress(75, "Đang tải thông tin tài khoản..."));
             CurrentProfile = await GetCurrentProfileAsync(refreshed);
+            SaveSession(refreshed);
+            progress?.Report(new AuthProgress(100, "Đăng nhập tự động thành công."));
             return CurrentProfile;
         }
         catch (AuthApiException ex) when (ex.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized)
@@ -101,10 +107,18 @@ public sealed class AuthService
             CurrentProfile = null;
             return null;
         }
+        catch (JsonException)
+        {
+            ClearSavedSession();
+            CurrentProfile = null;
+            return null;
+        }
     }
 
-    public async Task<AuthProfile> SignInAsync(string email, string password)
+    public async Task<AuthProfile> SignInAsync(
+        string email, string password, bool rememberDevice, IProgress<AuthProgress>? progress = null)
     {
+        progress?.Report(new AuthProgress(12, "Đang kết nối máy chủ bảo mật..."));
         var token = await SendAuthAsync<AuthTokenResponse>(
             "/auth/v1/token?grant_type=password",
             new { email = email.Trim(), password });
@@ -112,10 +126,14 @@ public sealed class AuthService
         if (string.IsNullOrWhiteSpace(token.AccessToken) || token.User?.Id is null)
             throw new InvalidOperationException("Máy chủ không trả về phiên đăng nhập hợp lệ.");
 
-        SaveSession(token);
+        progress?.Report(new AuthProgress(55, "Đăng nhập thành công. Đang tải hồ sơ tài khoản..."));
         try
         {
             CurrentProfile = await GetCurrentProfileAsync(token);
+            progress?.Report(new AuthProgress(82, "Đang bảo vệ phiên đăng nhập trên thiết bị..."));
+            if (rememberDevice) SaveSession(token);
+            else ClearSavedSession();
+            progress?.Report(new AuthProgress(100, "Hoàn tất. Đang mở Windows Toolkit..."));
             return CurrentProfile;
         }
         catch
@@ -125,8 +143,10 @@ public sealed class AuthService
         }
     }
 
-    public async Task<bool> SignUpAsync(string displayName, string email, string password)
+    public async Task<bool> SignUpAsync(
+        string displayName, string email, string password, bool rememberDevice, IProgress<AuthProgress>? progress = null)
     {
+        progress?.Report(new AuthProgress(15, "Đang tạo tài khoản..."));
         var response = await SendAuthAsync<AuthTokenResponse>(
             "/auth/v1/signup",
             new
@@ -137,12 +157,15 @@ public sealed class AuthService
             });
 
         if (string.IsNullOrWhiteSpace(response.AccessToken) || response.User?.Id is null)
-            return false; // Supabase email confirmation is enabled.
+            return false;
 
-        SaveSession(response);
+        progress?.Report(new AuthProgress(65, "Đang tải hồ sơ tài khoản..."));
         try
         {
             CurrentProfile = await GetCurrentProfileAsync(response);
+            if (rememberDevice) SaveSession(response);
+            else ClearSavedSession();
+            progress?.Report(new AuthProgress(100, "Tạo tài khoản hoàn tất."));
             return true;
         }
         catch
@@ -178,7 +201,7 @@ public sealed class AuthService
                 using var response = await Http.SendAsync(request);
             }
         }
-        catch { /* Local sign-out must still complete if the server is unreachable. */ }
+        catch { }
         ClearSavedSession();
         CurrentProfile = null;
     }
@@ -239,20 +262,43 @@ public sealed class AuthService
         if (!File.Exists(_sessionPath)) return null;
         var encrypted = File.ReadAllBytes(_sessionPath);
         var clear = ProtectedData.Unprotect(encrypted, Entropy, DataProtectionScope.CurrentUser);
-        return JsonSerializer.Deserialize<AuthTokenResponse>(clear, JsonOptions);
+        var saved = JsonSerializer.Deserialize<SavedSession>(clear, JsonOptions);
+        if (saved is null || saved.DeviceFingerprint != GetDeviceFingerprint()) return null;
+        return saved.Token;
     }
 
     private void SaveSession(AuthTokenResponse session)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(_sessionPath)!);
-        var clear = JsonSerializer.SerializeToUtf8Bytes(session);
+        var envelope = new SavedSession
+        {
+            DeviceFingerprint = GetDeviceFingerprint(),
+            Token = session
+        };
+        var clear = JsonSerializer.SerializeToUtf8Bytes(envelope);
         var encrypted = ProtectedData.Protect(clear, Entropy, DataProtectionScope.CurrentUser);
         File.WriteAllBytes(_sessionPath, encrypted);
+    }
+
+    private static string GetDeviceFingerprint()
+    {
+        // Windows MachineGuid is read locally and only its SHA-256 hash is stored.
+        using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Cryptography");
+        var machineGuid = key?.GetValue("MachineGuid")?.ToString();
+        if (string.IsNullOrWhiteSpace(machineGuid))
+            throw new InvalidOperationException("Không thể đọc mã nhận diện thiết bị Windows (MachineGuid).");
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("WindowsToolkit|" + machineGuid)));
     }
 
     private void ClearSavedSession()
     {
         try { if (File.Exists(_sessionPath)) File.Delete(_sessionPath); } catch { }
+    }
+
+    private sealed class SavedSession
+    {
+        [JsonPropertyName("device_fingerprint")] public string DeviceFingerprint { get; set; } = "";
+        [JsonPropertyName("token")] public AuthTokenResponse? Token { get; set; }
     }
 
     private sealed class AuthConfiguration

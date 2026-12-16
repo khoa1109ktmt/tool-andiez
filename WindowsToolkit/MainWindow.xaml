@@ -87,8 +87,6 @@
                             </Border.RenderTransform>
                             <Grid ClipToBounds="True">
                                 <Border x:Name="NavHoverOverlay" Background="#426F8EAD" CornerRadius="6" Opacity="0"/>
-                                <Border x:Name="NavAccentLine" Width="3" HorizontalAlignment="Left"
-                                        Background="#67D5F2" CornerRadius="2" Opacity="0"/>
                                 <ContentPresenter VerticalAlignment="Center"
                                                   HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
                             </Grid>
@@ -103,9 +101,6 @@
                                                              Duration="0:0:0.16">
                                                 <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
                                             </DoubleAnimation>
-                                            <DoubleAnimation Storyboard.TargetName="NavAccentLine"
-                                                             Storyboard.TargetProperty="Opacity" To="1"
-                                                             Duration="0:0:0.13"/>
                                         </Storyboard>
                                     </BeginStoryboard>
                                 </Trigger.EnterActions>
@@ -117,9 +112,6 @@
                                                              Duration="0:0:0.20">
                                                 <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseInOut"/></DoubleAnimation.EasingFunction>
                                             </DoubleAnimation>
-                                            <DoubleAnimation Storyboard.TargetName="NavAccentLine"
-                                                             Storyboard.TargetProperty="Opacity" To="0"
-                                                             Duration="0:0:0.15"/>
                                         </Storyboard>
                                     </BeginStoryboard>
                                 </Trigger.ExitActions>
@@ -127,7 +119,6 @@
                             <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Value="Active">
                                 <Setter TargetName="NavBorder" Property="Background" Value="#F59E0B"/>
                                 <Setter TargetName="NavBorder" Property="BorderBrush" Value="#FDBA74"/>
-                                <Setter TargetName="NavAccentLine" Property="Opacity" Value="0"/>
                             </DataTrigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Trigger.EnterActions>

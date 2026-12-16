@@ -110,12 +110,7 @@ $result | ConvertTo-Json -Depth 5 -Compress
         report.AppendLine("- Use the manufacturer's official support page or Windows Optional Updates. Avoid third-party driver-pack sites.");
         report.AppendLine("- The serial number is displayed locally only; Windows Toolkit does not upload it.");
         progress?.Report("95|Preparing driver report...");
-        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "WindowsToolkit");
-        Directory.CreateDirectory(folder);
-        var path = Path.Combine(folder, $"DriverScan_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
-        File.WriteAllText(path, report.ToString());
-        report.AppendLine();
-        report.AppendLine($"Report saved to: {path}");
+        // Kết quả chỉ hiển thị trong ứng dụng, không tạo tệp báo cáo.
         progress?.Report("100|Hardware and driver scan completed.");
         return report.ToString();
     }
@@ -155,12 +150,7 @@ $result | ConvertTo-Json -Depth 5 -Compress
         report.AppendLine("Download drivers only from the PC manufacturer's official support page or Windows Optional Updates.");
         report.AppendLine("The serial number is not displayed or uploaded.");
         progress?.Report("90|Preparing missing-driver results...");
-        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "WindowsToolkit");
-        Directory.CreateDirectory(folder);
-        var path = Path.Combine(folder, $"MissingDrivers_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
-        File.WriteAllText(path, report.ToString());
-        report.AppendLine();
-        report.AppendLine($"Report saved to: {path}");
+        // Kết quả chỉ hiển thị trong ứng dụng, không tạo tệp báo cáo.
         progress?.Report("100|Missing-driver scan completed.");
         return report.ToString();
     }

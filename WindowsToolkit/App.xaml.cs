@@ -11,7 +11,7 @@ public partial class App : Application
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "WindowsToolkit", "startup.log");
 
-    protected override void OnStartup(StartupEventArgs e)
+    protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
@@ -34,7 +34,37 @@ public partial class App : Application
 
         try
         {
-            var window = new MainWindow();
+            var auth = new AuthService();
+            AuthService.AuthProfile? profile = null;
+            try
+            {
+                profile = await auth.TryRestoreSessionAsync();
+            }
+            catch (Exception ex)
+            {
+                WriteLog("Online session validation failed", ex);
+                MessageBox.Show(
+                    "Windows Toolkit yêu cầu kết nối Internet để xác thực phiên đăng nhập.\n\n" +
+                    "Không thể xác thực với máy chủ. Hãy kiểm tra kết nối mạng rồi mở lại ứng dụng.\n\n" + ex.Message,
+                    "Windows Toolkit • Online Login Required",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                Shutdown(-2);
+                return;
+            }
+
+            if (profile is null)
+            {
+                var login = new LoginWindow(auth);
+                MainWindow = login;
+                if (login.ShowDialog() != true || auth.CurrentProfile is null)
+                {
+                    Shutdown();
+                    return;
+                }
+                profile = auth.CurrentProfile;
+            }
+
+            var window = new MainWindow(auth, profile);
             MainWindow = window;
             window.Show();
         }

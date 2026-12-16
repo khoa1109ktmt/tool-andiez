@@ -6,13 +6,13 @@
         WindowStartupLocation="CenterScreen" Background="{StaticResource AppBackground}"
         Foreground="#E5E7EB" FontFamily="Segoe UI">
     <Window.Resources>
-        <SolidColorBrush x:Key="PanelGradient" Color="#202938"/>
-        <SolidColorBrush x:Key="PanelSoftGradient" Color="#26364B"/>
-        <SolidColorBrush x:Key="ButtonGradient" Color="#26364B"/>
-        <SolidColorBrush x:Key="ButtonHoverGradient" Color="#3A506B"/>
-        <SolidColorBrush x:Key="ContentGradient" Color="#111827"/>
-        <SolidColorBrush x:Key="Panel" Color="#202938"/>
-        <SolidColorBrush x:Key="PanelSoft" Color="#26364B"/>
+        <SolidColorBrush x:Key="PanelGradient" Color="#202329"/>
+        <SolidColorBrush x:Key="PanelSoftGradient" Color="#292D35"/>
+        <SolidColorBrush x:Key="ButtonGradient" Color="#252A32"/>
+        <SolidColorBrush x:Key="ButtonHoverGradient" Color="#343B46"/>
+        <SolidColorBrush x:Key="ContentGradient" Color="#15171C"/>
+        <SolidColorBrush x:Key="Panel" Color="#202329"/>
+        <SolidColorBrush x:Key="PanelSoft" Color="#292D35"/>
         <SolidColorBrush x:Key="TextMuted" Color="#9CA3AF"/>
         <SolidColorBrush x:Key="Accent" Color="#F59E0B"/>
         <Style TargetType="Button">
@@ -63,14 +63,14 @@
             </Style.Triggers>
         </Style>
         <Style x:Key="NavButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Background" Value="#3B5878"/>
-            <Setter Property="Foreground" Value="#F8FAFC"/>
-            <Setter Property="BorderBrush" Value="#7896B5"/>
+            <Setter Property="Background" Value="#252A32"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="BorderBrush" Value="#667080"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="HorizontalContentAlignment" Value="Left"/>
             <Setter Property="Padding" Value="9,7"/>
             <Setter Property="Margin" Value="0,0,0,5"/>
-            <Setter Property="MinHeight" Value="41"/>
+            <Setter Property="MinHeight" Value="43"/>
             <Setter Property="FontSize" Value="11"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
@@ -89,8 +89,8 @@
                                 <Border x:Name="NavAccent" Width="4" HorizontalAlignment="Left"
                                         VerticalAlignment="Stretch" CornerRadius="2"
                                         Background="#FFF7ED" Opacity="0" Margin="0,4,0,4"/>
-                                <Border x:Name="NavRgbGlow" BorderThickness="1" CornerRadius="8"
-                                        Background="Transparent" Opacity="0" IsHitTestVisible="False">
+                                <Border x:Name="NavRgbGlow" BorderThickness="2" CornerRadius="8"
+                                        Background="Transparent" Opacity="0.42" IsHitTestVisible="False">
                                     <Border.BorderBrush><SolidColorBrush Color="#42D7F5"/></Border.BorderBrush>
                                 </Border>
                                 <ContentPresenter VerticalAlignment="Center"
@@ -109,10 +109,10 @@
                                     <Condition Binding="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Value="Normal"/>
                                     <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
                                 </MultiDataTrigger.Conditions>
-                                <Setter TargetName="NavBorder" Property="Background" Value="#4C6B8F"/>
+                                <Setter TargetName="NavBorder" Property="Background" Value="#343B46"/>
                                 <Setter TargetName="NavBorder" Property="BorderBrush" Value="#FDBA74"/>
                                 <Setter TargetName="NavAccent" Property="Opacity" Value="0.75"/>
-                                <Setter TargetName="NavRgbGlow" Property="Opacity" Value="0.9"/>
+                                <Setter TargetName="NavRgbGlow" Property="Opacity" Value="1"/>
                                 <MultiDataTrigger.EnterActions>
                                     <BeginStoryboard x:Name="NavRgbHover" HandoffBehavior="SnapshotAndReplace">
                                         <Storyboard>
@@ -273,7 +273,7 @@
         <!-- Fixed navigation on the left; only the work area on the right scrolls. -->
         <Grid Grid.Row="2">
             <Grid.ColumnDefinitions><ColumnDefinition Width="218"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-            <Border Grid.Column="0" Background="#202938" BorderBrush="#334155" BorderThickness="1" CornerRadius="12" Padding="9" Margin="0,0,10,0">
+            <Border Grid.Column="0" Background="#1D2026" BorderBrush="#525B68" BorderThickness="1" CornerRadius="12" Padding="9" Margin="0,0,10,0">
                 <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <StackPanel Grid.Row="0" Margin="5,3,5,9">
@@ -297,16 +297,16 @@
                             <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Update_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="UPDATE" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Cập nhật ứng dụng" FontSize="9" Opacity="0.78"/></StackPanel></Button>
                         </StackPanel>
                     </ScrollViewer>
-                    <Border Grid.Row="2" Background="#26364B" CornerRadius="9" Padding="10" Margin="2,12,2,1">
+                    <Border Grid.Row="2" Background="#292D35" BorderBrush="#454C57" BorderThickness="1" CornerRadius="9" Padding="10" Margin="2,12,2,1">
                         <StackPanel>
                             <TextBlock Text="CHĂM SÓC HỆ THỐNG" Foreground="#F59E0B" FontSize="10" FontWeight="Bold"/>
-                            <TextBlock Text="Xem lại thay đổi trước khi áp dụng." Foreground="#536A80" FontSize="10" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                            <TextBlock Text="Xem lại thay đổi trước khi áp dụng." Foreground="#D1D5DB" FontSize="10" TextWrapping="Wrap" Margin="0,4,0,0"/>
                         </StackPanel>
                     </Border>
                 </Grid>
             </Border>
 
-            <Border x:Name="ContentCard" Grid.Column="1" Background="{StaticResource ContentGradient}" BorderBrush="#334155" BorderThickness="1" CornerRadius="12" Padding="16" Opacity="1" RenderTransformOrigin="0.5,0.5">
+            <Border x:Name="ContentCard" Grid.Column="1" Background="{StaticResource ContentGradient}" BorderBrush="#525B68" BorderThickness="1" CornerRadius="12" Padding="16" Opacity="1" RenderTransformOrigin="0.5,0.5">
                 <Border.RenderTransform><TranslateTransform x:Name="PageTransitionOffset" Y="0"/></Border.RenderTransform>
                 <Grid>
                     <Grid.RowDefinitions>
@@ -327,7 +327,7 @@
                     <WrapPanel Grid.Row="2" x:Name="ActionPanel" Margin="0,0,0,8"/>
                     <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False">
                         <StackPanel>
-                            <Border x:Name="DashboardMeters" Background="#202938" BorderBrush="#334155" BorderThickness="1" CornerRadius="14" Padding="14" Margin="0,0,0,12">
+                            <Border x:Name="DashboardMeters" Background="#202329" BorderBrush="#525B68" BorderThickness="1" CornerRadius="14" Padding="14" Margin="0,0,0,12">
                                 <Grid HorizontalAlignment="Stretch">
                                     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
                                     <Button Style="{StaticResource GaugeActionButton}" ToolTip="Tối ưu RAM an toàn" Click="RamGauge_Click"><local:CircularGauge x:Name="MainRamGauge" Label="RAM" ValueText="--%" DetailText="Click to optimize memory" GaugeSize="190" StrokeThickness="13" Accent="#45D6C5" HorizontalAlignment="Center"/></Button>
@@ -336,13 +336,13 @@
                                     <Button Grid.Column="3" Style="{StaticResource GaugeActionButton}" ToolTip="Kiểm tra sức khỏe SSD và tối ưu ổ đĩa" Click="SsdGauge_Click"><local:CircularGauge x:Name="MainSsdGauge" Label="SSD HEALTH" ValueText="N/A" DetailText="Click to check health" GaugeSize="170" StrokeThickness="12" Accent="#F59E0B" HorizontalAlignment="Center"/></Button>
                                 </Grid>
                             </Border>
-                            <Border x:Name="ProgressPanel" Visibility="Collapsed" Background="#202938" BorderBrush="#334155" BorderThickness="1" CornerRadius="9" Padding="11" Margin="0,0,0,10">
+                            <Border x:Name="ProgressPanel" Visibility="Collapsed" Background="#22262D" BorderBrush="#697386" BorderThickness="1" CornerRadius="9" Padding="11" Margin="0,0,0,10">
                                 <StackPanel>
                                     <DockPanel Margin="0,0,0,7">
-                                        <TextBlock x:Name="ProgressLabel" Text="Sẵn sàng" Foreground="#CBD5E1" FontSize="11"/>
-                                        <TextBlock x:Name="ProgressPercent" Text="0%" Foreground="#F59E0B" FontWeight="Bold" DockPanel.Dock="Right"/>
+                                        <TextBlock x:Name="ProgressLabel" Text="Sẵn sàng" Foreground="#FFFFFF" FontSize="12" FontWeight="SemiBold"/>
+                                        <TextBlock x:Name="ProgressPercent" Text="0%" Foreground="#FFFFFF" FontWeight="Bold" FontSize="12" DockPanel.Dock="Right"/>
                                     </DockPanel>
-                                    <ProgressBar x:Name="OperationProgress" Minimum="0" Maximum="100" Value="0" Height="8" Background="#334155" Foreground="#F59E0B" BorderThickness="0"/>
+                                    <ProgressBar x:Name="OperationProgress" Minimum="0" Maximum="100" Value="0" Height="10" Background="#414854" Foreground="#F59E0B" BorderThickness="0"/>
                                 </StackPanel>
                             </Border>
                             <Border x:Name="CrackUninstallPanel" Visibility="Collapsed" Background="#26364B" BorderBrush="#6F8EAD" BorderThickness="1" CornerRadius="9" Padding="12" Margin="0,0,0,10">
@@ -366,7 +366,7 @@
                         </StackPanel>
                     </ScrollViewer>
                     <Border Grid.Row="4" BorderBrush="#334155" BorderThickness="0,1,0,0" Padding="0,9,0,0" Margin="0,7,0,0">
-                        <TextBlock x:Name="StatusText" Text="Sẵn sàng" Foreground="#F59E0B" FontSize="10"/>
+                        <TextBlock x:Name="StatusText" Text="Sẵn sàng" Foreground="#FFFFFF" FontSize="11"/>
                     </Border>
                 </Grid>
             </Border>
@@ -378,7 +378,7 @@
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <TextBlock Grid.Column="0" Text="Thay đổi thiết lập Windows luôn cần xác nhận. Chỉ lưu bản sao lưu cần thiết để có thể khôi phục."
-                       Foreground="#64798E" FontSize="10" VerticalAlignment="Center"/>
+                       Foreground="#B8C0CC" FontSize="10" VerticalAlignment="Center"/>
             <TextBlock x:Name="VersionText" Grid.Column="1" Text="Phiên bản"
                        Foreground="#536A80" FontSize="10" FontWeight="SemiBold"
                        HorizontalAlignment="Right" VerticalAlignment="Center" Margin="16,0,0,0"/>

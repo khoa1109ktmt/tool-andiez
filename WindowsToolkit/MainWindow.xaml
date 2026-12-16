@@ -265,7 +265,16 @@
             </Border>
         </Grid>
 
-        <TextBlock Grid.Row="3" Text="Changes to Windows settings require confirmation. Backups are stored in %ProgramData%\WindowsToolkit."
-                   Foreground="#64798E" FontSize="10" Margin="4,12,0,0"/>
+        <Grid Grid.Row="3" Margin="4,12,4,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="Changes to Windows settings require confirmation. Backups are stored in %ProgramData%\WindowsToolkit."
+                       Foreground="#64798E" FontSize="10" VerticalAlignment="Center"/>
+            <TextBlock x:Name="VersionText" Grid.Column="1" Text="Version 0.1.0"
+                       Foreground="#536A80" FontSize="10" FontWeight="SemiBold"
+                       HorizontalAlignment="Right" VerticalAlignment="Center" Margin="16,0,0,0"/>
+        </Grid>
     </Grid>
 </Window>

@@ -331,24 +331,26 @@ public partial class MainWindow : Window
 
     private void Drivers_Click(object s, RoutedEventArgs e)
     {
-        SetPage("Driver Scanner", "Identify this PC and inspect installed device drivers for missing or reported errors.", "Read-only scan: Windows Plug and Play and signed-driver inventory. It can identify missing/problem devices and show installed versions; it cannot reliably declare the newest driver without checking the exact OEM model and release notes. Serial number stays on this PC and is not automatically sent anywhere.");
-        AddAsyncAction("Scan PC & installed drivers", async progress =>
+        var driverService = new DriverService();
+        SetPage("Missing Driver Scanner", "Only devices Windows reports as having no driver installed are shown.", "Scan code 28 (driver not installed). Devices with normal drivers and other unrelated warnings are hidden. Use the official PC manufacturer page to download a compatible package; verify model and Windows version before installing.");
+        AddAsyncAction("Scan for missing drivers", async progress =>
         {
-            progress.Report("10|Reading PC manufacturer, model and BIOS serial...");
-            return await Task.Run(() => new DriverService().CreateDriverReport(progress));
+            progress.Report("15|Checking Plug and Play devices for missing drivers...");
+            var report = await Task.Run(() => driverService.CreateMissingDriverReport(progress));
+            return report;
         });
-        AddAction("Open official manufacturer support page", () =>
+        AddAction("Download official drivers", () =>
         {
-            var url = new DriverService().GetManufacturerSupportUrl();
+            var url = driverService.GetManufacturerSupportUrl();
             if (string.IsNullOrWhiteSpace(url))
             {
-                ShowOutput("Could not identify a supported PC manufacturer automatically. Use Windows Update > Advanced options > Optional updates, or visit the PC manufacturer's official support site.");
+                ShowOutput("Could not identify the PC manufacturer. Open Windows Optional Updates or visit the manufacturer's official support website manually.");
                 return;
             }
             Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
-            ShowOutput("Opened the manufacturer's official support page. Enter the model or serial number there to locate the exact driver package. Review compatibility and release notes before installing.");
+            ShowOutput("Official manufacturer support page opened. Search using the PC model or serial number, then download the matching driver for this Windows version. Review the release notes before installing.");
         });
-        AddAction("Open Windows Optional Driver Updates", () => Process.Start(new ProcessStartInfo("ms-settings:windowsupdate-optionalupdates") { UseShellExecute = true }));
+        AddAction("Windows Driver Updates", () => Process.Start(new ProcessStartInfo("ms-settings:windowsupdate-optionalupdates") { UseShellExecute = true }));
     }
 
     private void License_Click(object s, RoutedEventArgs e)

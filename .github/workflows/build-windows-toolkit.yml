@@ -20,6 +20,39 @@ jobs:
         run: ./WindowsToolkit/create-app-icon.ps1
       - name: Publish self-contained single-file app
         run: dotnet publish WindowsToolkit/WindowsToolkit.csproj -c Release -r win-x64 --self-contained true -p:Version=0.1.${{ github.run_number }}.0 -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+      - name: Smoke test Windows Toolkit startup and first render
+        shell: pwsh
+        run: |
+          $exe = Join-Path $PWD "publish/WindowsToolkit.exe"
+          $logDir = Join-Path ([Environment]::GetFolderPath("LocalApplicationData")) "WindowsToolkit"
+          $logPath = Join-Path $logDir "startup.log"
+          if (Test-Path $logPath) { Remove-Item $logPath -Force }
+          $process = Start-Process -FilePath $exe -PassThru
+          $deadline = (Get-Date).AddSeconds(30)
+          $rendered = $false
+          while ((Get-Date) -lt $deadline) {
+            Start-Sleep -Milliseconds 500
+            if (Test-Path $logPath) {
+              $log = Get-Content $logPath -Raw
+              if ($log -match "MainWindow content rendered successfully") {
+                $rendered = $true
+                break
+              }
+              if ($log -match "Application startup failed|Dashboard initialization failed") {
+                Write-Host $log
+                throw "Windows Toolkit reported a startup failure."
+              }
+            }
+            if ($process.HasExited) {
+              throw "Windows Toolkit exited before the main window rendered. Exit code: $($process.ExitCode)"
+            }
+          }
+          if (-not $rendered) {
+            if (Test-Path $logPath) { Get-Content $logPath }
+            throw "Startup smoke test timed out: main window did not render within 30 seconds."
+          }
+          Write-Host "PASS: Windows Toolkit main window rendered successfully."
+          if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force }
       - uses: actions/upload-artifact@v4
         with:
           name: Windows-Toolkit-win-x64

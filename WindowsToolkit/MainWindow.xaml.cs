@@ -201,6 +201,20 @@ public partial class MainWindow : Window
         AddAction("Open Optimize Drives in Windows", () => Process.Start(new ProcessStartInfo("dfrgui.exe") { UseShellExecute = true }));
     }
 
+    private void License_Click(object s, RoutedEventArgs e)
+    {
+        SetPage("License & Security Check", "Read-only inspection of Windows and Microsoft Office activation status, installed license metadata and common activation-tool indicators.", "This scan does not activate, deactivate, remove or modify licenses. It shows only partial product-key identifiers (last five characters), never full keys. KMS / volume licensing can be legitimate in workplaces; suspicious-tool indicators are not proof of piracy.");
+        AddAsyncAction("Scan Windows & Office licenses", async progress =>
+        {
+            progress.Report("10|Checking Windows activation status...");
+            var report = await Task.Run(() => _tools.GetLicenseSecurityReport(progress));
+            progress.Report("100|License and security scan completed.");
+            return report;
+        });
+        AddAction("Open Windows Activation settings", () => Process.Start(new ProcessStartInfo("ms-settings:activation") { UseShellExecute = true }));
+        AddAction("Open Office Account page", () => Process.Start(new ProcessStartInfo("https://account.microsoft.com/services") { UseShellExecute = true }));
+    }
+
     private async Task CheckUpdatesQuietlyAsync()
     {
         try

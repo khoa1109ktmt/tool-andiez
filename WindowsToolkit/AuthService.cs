@@ -1,5 +1,6 @@
 using Microsoft.Win32;
 using System.IO;
+using System.Management;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -16,7 +17,7 @@ public sealed record AuthProgress(int Percent, string Message);
 public sealed class AuthService
 {
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
-    private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("WindowsToolkit.Auth.v2.HWID");
+    private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("WindowsToolkit.Auth.v3.RealHardwareFingerprint");
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
     private readonly string _configPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -70,21 +71,22 @@ public sealed class AuthService
 
         try
         {
-            progress?.Report(new AuthProgress(10, "Đang kiểm tra thiết bị đã ghi nhớ..."));
+            progress?.Report(new AuthProgress(10, "Đang đọc thông tin phần cứng để xác minh thiết bị..."));
             var encrypted = await File.ReadAllBytesAsync(_sessionPath);
             var clear = ProtectedData.Unprotect(encrypted, Entropy, DataProtectionScope.CurrentUser);
             var saved = JsonSerializer.Deserialize<SavedSession>(clear, JsonOptions);
+            var currentFingerprint = GetDeviceFingerprint();
             if (saved is null || string.IsNullOrWhiteSpace(saved.DeviceFingerprint) ||
                 !CryptographicOperations.FixedTimeEquals(
                     Encoding.UTF8.GetBytes(saved.DeviceFingerprint),
-                    Encoding.UTF8.GetBytes(GetDeviceFingerprint())) ||
+                    Encoding.UTF8.GetBytes(currentFingerprint)) ||
                 string.IsNullOrWhiteSpace(saved.Token?.RefreshToken))
             {
                 ClearSavedSession();
                 return null;
             }
 
-            progress?.Report(new AuthProgress(35, "Thiết bị hợp lệ. Đang làm mới phiên đăng nhập..."));
+            progress?.Report(new AuthProgress(35, "Phần cứng khớp. Đang làm mới phiên đăng nhập trực tuyến..."));
             var refreshed = await SendAuthAsync<AuthTokenResponse>(
                 "/auth/v1/token?grant_type=refresh_token",
                 new { refresh_token = saved.Token.RefreshToken });
@@ -130,8 +132,11 @@ public sealed class AuthService
         try
         {
             CurrentProfile = await GetCurrentProfileAsync(token);
-            progress?.Report(new AuthProgress(82, "Đang bảo vệ phiên đăng nhập trên thiết bị..."));
-            if (rememberDevice) SaveSession(token);
+            if (rememberDevice)
+            {
+                progress?.Report(new AuthProgress(82, "Đang đọc mã phần cứng và bảo vệ phiên đăng nhập..."));
+                SaveSession(token);
+            }
             else ClearSavedSession();
             progress?.Report(new AuthProgress(100, "Hoàn tất. Đang mở Windows Toolkit..."));
             return CurrentProfile;
@@ -280,14 +285,69 @@ public sealed class AuthService
         File.WriteAllBytes(_sessionPath, encrypted);
     }
 
+    // Composite hardware fingerprint from real firmware/board/CPU identifiers.
+    // MachineGuid is intentionally NOT used: it identifies a Windows installation, not the hardware.
     private static string GetDeviceFingerprint()
     {
-        // Windows MachineGuid is read locally and only its SHA-256 hash is stored.
-        using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Cryptography");
-        var machineGuid = key?.GetValue("MachineGuid")?.ToString();
-        if (string.IsNullOrWhiteSpace(machineGuid))
-            throw new InvalidOperationException("Không thể đọc mã nhận diện thiết bị Windows (MachineGuid).");
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("WindowsToolkit|" + machineGuid)));
+        var components = new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["bios_uuid"] = ReadWmiValue("Win32_ComputerSystemProduct", "UUID"),
+            ["bios_serial"] = ReadWmiValue("Win32_BIOS", "SerialNumber"),
+            ["baseboard_serial"] = ReadWmiValue("Win32_BaseBoard", "SerialNumber"),
+            ["cpu_id"] = ReadWmiValue("Win32_Processor", "ProcessorId")
+        };
+
+        var usable = components
+            .Where(pair => IsUsableHardwareValue(pair.Value))
+            .ToArray();
+
+        // Require at least two independent hardware identifiers. Never silently fall back to MachineGuid.
+        if (usable.Length < 2)
+        {
+            throw new InvalidOperationException(
+                "Không thể tạo HWID phần cứng đáng tin cậy vì Windows chỉ đọc được " + usable.Length +
+                "/4 mã phần cứng (UUID BIOS, Serial BIOS, Serial Mainboard, CPU ID). " +
+                "Hãy chạy ứng dụng bằng tài khoản Windows có quyền đọc thông tin WMI hoặc kiểm tra BIOS/driver máy.");
+        }
+
+        var canonical = string.Join("\n", usable.Select(pair => pair.Key + "=" + pair.Value));
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("WindowsToolkit.RealHWID.v1\n" + canonical)));
+    }
+
+    private static string ReadWmiValue(string className, string propertyName)
+    {
+        try
+        {
+            using var searcher = new ManagementObjectSearcher("SELECT " + propertyName + " FROM " + className);
+            using var results = searcher.Get();
+            foreach (ManagementObject item in results)
+            {
+                using (item)
+                {
+                    var value = item[propertyName]?.ToString()?.Trim();
+                    if (IsUsableHardwareValue(value)) return value!;
+                }
+            }
+        }
+        catch (ManagementException) { }
+        catch (UnauthorizedAccessException) { }
+        catch (System.Runtime.InteropServices.COMException) { }
+        return "";
+    }
+
+    private static bool IsUsableHardwareValue(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        var normalized = value.Trim().ToUpperInvariant();
+        string[] placeholders =
+        [
+            "TO BE FILLED BY O.E.M.", "TO BE FILLED BY OEM", "DEFAULT STRING",
+            "SYSTEM SERIAL NUMBER", "UNKNOWN", "NONE", "NOT SPECIFIED",
+            "NOT APPLICABLE", "N/A", "123456789", "0123456789"
+        ];
+        if (placeholders.Contains(normalized, StringComparer.Ordinal)) return false;
+        var compact = new string(normalized.Where(char.IsLetterOrDigit).ToArray());
+        return compact.Length >= 4 && compact.Any(c => c != '0');
     }
 
     private void ClearSavedSession()

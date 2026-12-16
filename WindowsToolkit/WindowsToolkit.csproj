@@ -11,4 +11,10 @@
     <ApplicationIcon Condition="Exists('app.ico')">app.ico</ApplicationIcon>
     <Version>0.1.0.0</Version>
   </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\smartctl.exe" LogicalName="WindowsToolkit.Assets.smartctl.exe" />
+    <EmbeddedResource Include="Assets\drivedb.h" LogicalName="WindowsToolkit.Assets.drivedb.h" />
+    <EmbeddedResource Include="Assets\COPYING" LogicalName="WindowsToolkit.Assets.COPYING" />
+    <EmbeddedResource Include="Assets\smartmontools-7.5.tar.gz" LogicalName="WindowsToolkit.Assets.smartmontools-7.5.tar.gz" />
+  </ItemGroup>
 </Project>

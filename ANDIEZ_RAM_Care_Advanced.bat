@@ -4,18 +4,30 @@ chcp 65001 >nul
 title ANDIEZ RAM Care - Advanced Edition
 color 0B
 :: Windows 10 / 8 GB RAM. Run as Administrator.
-:: PROTECTED: Print Spooler (Spooler) is NEVER modified.
+:: AUTO: Apply the selected service startup settings at every launch.
+:: PROTECTED: Print Spooler (Spooler) is NEVER queried for changes,
+:: stopped, disabled, or modified in the Registry.
 :: Windows Update, Defender, audio, networking and pagefile are preserved.
+
 net session >nul 2>&1
 if not "%errorlevel%"=="0" (
  echo [!] Hay chay bang quyen Administrator.
  pause
  exit /b 1
 )
+
 set "ROOT=%ProgramData%\ANDIEZ\RAMCare"
-set "STAMP=%date:~-4%%date:~3,2%%date:~0,2%_%time:~0,2%%time:~3,2%%time:~6,2%"
-set "STAMP=%STAMP: =0%"
+set "BACKUP=%ROOT%\Services_Baseline"
+set "STAMP="
+for /f %%I in ('powershell -NoProfile -Command "Get-Date -Format yyyyMMdd_HHmmss"') do set "STAMP=%%I"
+if not defined STAMP set "STAMP=Backup"
 if not exist "%ROOT%" md "%ROOT%" >nul 2>&1
+
+:: Automatically back up the original service Registry keys once, then apply.
+call :AUTO_SERVICES
+echo.
+echo Nhan phim bat ky de tiep tuc vao menu ANDIEZ RAM Care...
+pause >nul
 
 :MENU
 cls
@@ -24,7 +36,7 @@ echo          ANDIEZ RAM CARE - ADVANCED EDITION
 echo                 WINDOWS 10 / 8 GB RAM
 echo ==========================================================
 echo [1] Phan tich RAM va tien trinh
-echo [2] Toi uu Services (co sao luu va xac nhan)
+echo [2] Ap dung lai cau hinh Services
 echo [3] Toi uu Background Apps (Registry - tai khoan hien tai)
 echo [4] Mo quan ly Startup Apps
 echo [5] Don tep TEMP tai khoan hien tai
@@ -41,6 +53,74 @@ if errorlevel 3 goto BACKGROUND
 if errorlevel 2 goto SERVICES
 if errorlevel 1 goto MONITOR
 
+:AUTO_SERVICES
+cls
+echo ==========================================================
+echo       ANDIEZ RAM CARE - AUTO SERVICES CONFIGURATION
+echo ==========================================================
+if not exist "%BACKUP%\baseline.done" (
+ echo [*] Chua co backup goc. Dang sao luu truoc khi thay doi...
+ md "%BACKUP%" >nul 2>&1
+ set "BACKUP_ERROR=0"
+ call :BACKUP_SERVICE SysMain
+ call :BACKUP_SERVICE WSearch
+ call :BACKUP_SERVICE Fax
+ call :BACKUP_SERVICE RemoteRegistry
+ call :BACKUP_SERVICE RetailDemo
+ call :BACKUP_SERVICE MapsBroker
+ call :BACKUP_SERVICE WMPNetworkSvc
+ if "!BACKUP_ERROR!"=="1" (
+  echo [!] Backup co loi. Khong ap dung thay doi Services.
+  echo     Kiem tra quyen truy cap va thu chay lai bang Administrator.
+  exit /b 1
+ )
+ >"%BACKUP%\baseline.done" echo Original service settings backed up.
+ call :CREATE_RESTORE
+ echo [OK] Da tao backup goc tai: %BACKUP%
+) else (
+ echo [OK] Da co backup goc. Khong ghi de backup cu.
+)
+echo.
+echo [*] Dang ap dung Startup Type...
+call :SET_SERVICE SysMain disabled stop
+call :SET_SERVICE WSearch demand keep
+call :SET_SERVICE Fax disabled stop
+call :SET_SERVICE RemoteRegistry disabled stop
+call :SET_SERVICE RetailDemo disabled stop
+call :SET_SERVICE MapsBroker demand keep
+call :SET_SERVICE WMPNetworkSvc demand keep
+echo.
+echo [OK] Da hoan tat kiem tra va ap dung Services.
+echo     Print Spooler duoc bao ve va khong bi tac dong.
+exit /b 0
+
+:BACKUP_SERVICE
+reg query "HKLM\SYSTEM\CurrentControlSet\Services\%~1" >nul 2>&1
+if errorlevel 1 (
+ echo - Bo qua %~1 (khong ton tai)
+ exit /b 0
+)
+reg export "HKLM\SYSTEM\CurrentControlSet\Services\%~1" "%BACKUP%\%~1.reg" /y >nul 2>&1
+if errorlevel 1 (
+ echo [!] Khong sao luu duoc %~1
+ set "BACKUP_ERROR=1"
+) else (
+ echo - Da sao luu %~1
+)
+exit /b 0
+
+:CREATE_RESTORE
+(
+ echo @echo off
+ echo title ANDIEZ - Restore Original Services
+ echo echo Dang khoi phuc Startup Type tu backup goc...
+ echo for %%%%F in ^("%%~dp0*.reg"^) do reg import "%%%%~fF"
+ echo echo.
+ echo echo Da import Registry backup. Mot so dich vu co the can khoi dong lai Windows.
+ echo pause
+) > "%BACKUP%\RESTORE_SERVICES.bat"
+exit /b 0
+
 :MONITOR
 cls
 echo === THONG TIN RAM ===
@@ -52,47 +132,12 @@ goto MENU
 
 :SERVICES
 cls
-echo SysMain              : Disabled
-echo Windows Search      : Manual
-echo Fax                 : Disabled
-echo RemoteRegistry      : Disabled
-echo RetailDemo          : Disabled
-echo MapsBroker          : Manual
-echo WMPNetworkSvc       : Manual
-echo Xbox services       : Khong tu dong tat
+echo Cau hinh Services se duoc ap dung tu dong moi khi mo BAT.
+echo Chuc nang nay cho phep ap dung lai ngay bay gio.
 echo.
-echo BAO VE - KHONG CHINH SUA:
-echo Spooler / Print Spooler, Windows Update, Defender,
-echo Windows Audio, DHCP, DNS, RPC va Pagefile.
-choice /c YN /n /m "Tao backup va ap dung danh sach tren? (Y/N): "
+choice /c YN /n /m "Ap dung lai cau hinh Services? (Y/N): "
 if errorlevel 2 goto MENU
-set "BACKUP=%ROOT%\Backup_%STAMP%"
-if not exist "%BACKUP%" md "%BACKUP%"
-echo Dang sao luu Registry service keys...
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$names=@('SysMain','WSearch','Fax','RemoteRegistry','RetailDemo','MapsBroker','WMPNetworkSvc'); $out='%BACKUP%'; $rows=@(); foreach($n in $names){$s=Get-CimInstance Win32_Service -Filter ""Name='$n'"" -ErrorAction SilentlyContinue; if($s){$k='HKLM\SYSTEM\CurrentControlSet\Services\'+$n; reg.exe export $k (Join-Path $out ($n+'.reg')) /y | Out-Null; $rows += [pscustomobject]@{Name=$n;StartMode=$s.StartMode;State=$s.State}}}; $rows | Export-Csv (Join-Path $out 'services_before.csv') -NoTypeInformation -Encoding UTF8"
-if errorlevel 1 (
- echo [!] Backup co loi. Dung lai, khong thay doi dich vu.
- pause
- goto MENU
-)
-echo Dang ap dung cau hinh...
-call :SET_SERVICE SysMain disabled
-call :SET_SERVICE WSearch demand
-call :SET_SERVICE Fax disabled
-call :SET_SERVICE RemoteRegistry disabled
-call :SET_SERVICE RetailDemo disabled
-call :SET_SERVICE MapsBroker demand
-call :SET_SERVICE WMPNetworkSvc demand
-(
- echo @echo off
- echo title ANDIEZ - Restore Services
- echo for %%%%F in ^("%%~dp0*.reg"^) do reg import "%%%%~fF"
- echo echo Da import cau hinh Registry Startup Type. Co the can reboot.
- echo pause
-) > "%BACKUP%\RESTORE_SERVICES.bat"
-echo.
-echo Hoan tat. Backup: %BACKUP%
-echo Chay RESTORE_SERVICES.bat trong thu muc backup de khoi phuc Startup Type.
+call :AUTO_SERVICES
 pause
 goto MENU
 
@@ -102,8 +147,16 @@ if errorlevel 1 (
  echo - Bo qua %~1 (khong ton tai)
  exit /b 0
 )
-sc config "%~1" start= %~2
-if errorlevel 1 (echo - Khong doi duoc %~1) else (echo - Da dat %~1: %~2)
+sc config "%~1" start= %~2 >nul 2>&1
+if errorlevel 1 (
+ echo [!] Loi khi dat %~1 thanh %~2
+ exit /b 0
+)
+echo - %~1: %~2
+if /i "%~2"=="disabled" if /i "%~3"=="stop" (
+ sc stop "%~1" >nul 2>&1
+ echo   Da gui lenh dung neu dich vu dang chay.
+)
 exit /b 0
 
 :BACKGROUND
@@ -139,8 +192,8 @@ pause
 goto MENU
 
 :BACKUPS
-start "" "%ROOT%"
-echo Backup nam trong %ROOT%
+if exist "%ROOT%" start "" "%ROOT%"
+echo Backup Services goc: %BACKUP%
 pause
 goto MENU
 

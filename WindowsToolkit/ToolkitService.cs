@@ -40,6 +40,13 @@ public sealed class ToolkitService
     private const string ProcessorSubgroupGuid = "54533251-82be-4824-96c1-47b60b740d00";
     private const string ProcessorMaximumGuid = "bc5038f7-23e0-4960-96da-33abaf5935ec";
 
+    private static void RunPowerCfgChecked(string arguments)
+    {
+        var output = Run("powercfg.exe", arguments);
+        if (output.Contains("Exit code:", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Windows không thể áp dụng thiết lập nguồn điện: " + output);
+    }
+
     public string ApplyCpuPowerLimit(int percent)
     {
         RequireAdmin();
@@ -65,9 +72,9 @@ public sealed class ToolkitService
             }
         }
 
-        Run("powercfg.exe", $"/setacvalueindex {scheme} {ProcessorSubgroup} {ProcessorMaximumSetting} {percent}");
-        Run("powercfg.exe", $"/setdcvalueindex {scheme} {ProcessorSubgroup} {ProcessorMaximumSetting} {percent}");
-        Run("powercfg.exe", $"/S {scheme}");
+        RunPowerCfgChecked($"/setacvalueindex {scheme} {ProcessorSubgroup} {ProcessorMaximumSetting} {percent}");
+        RunPowerCfgChecked($"/setdcvalueindex {scheme} {ProcessorSubgroup} {ProcessorMaximumSetting} {percent}");
+        RunPowerCfgChecked($"/S {scheme}");
         return $"Đã đặt mức CPU tối đa là {percent}% cho cả nguồn điện và pin trong cấu hình nguồn hiện tại.\r\n\r\nMức giới hạn thấp hơn có thể giảm nhiệt và điện năng nhưng cũng làm giảm hiệu năng. Nhiệt độ thực tế còn phụ thuộc tải, tản nhiệt và môi trường; không có mức nhiệt cố định được đảm bảo.\r\n\r\nThiết lập gốc đã được lưu trong Registry để có thể khôi phục.";
     }
 
@@ -79,8 +86,8 @@ public sealed class ToolkitService
             saved.GetValue("OriginalAC") is not int ac || saved.GetValue("OriginalDC") is not int dc)
             return "Không tìm thấy thiết lập CPU gốc đã lưu. Không có thay đổi nào được thực hiện.";
 
-        Run("powercfg.exe", $"/setacvalueindex {scheme} {ProcessorSubgroup} {ProcessorMaximumSetting} {ac}");
-        Run("powercfg.exe", $"/setdcvalueindex {scheme} {ProcessorSubgroup} {ProcessorMaximumSetting} {dc}");
+        RunPowerCfgChecked($"/setacvalueindex {scheme} {ProcessorSubgroup} {ProcessorMaximumSetting} {ac}");
+        RunPowerCfgChecked($"/setdcvalueindex {scheme} {ProcessorSubgroup} {ProcessorMaximumSetting} {dc}");
         Run("powercfg.exe", $"/S {scheme}");
         saved.DeleteValue("Scheme", false);
         saved.DeleteValue("OriginalAC", false);
@@ -138,13 +145,11 @@ public sealed class ToolkitService
             }
             finally { CloseHandle(processHandle); }
         }
-        catch
+        finally
         {
+            Marshal.FreeHGlobal(memory);
             CloseHandle(job);
-            throw;
         }
-        Marshal.FreeHGlobal(memory);
-        CloseHandle(job);
         return $"Đã áp dụng giới hạn CPU tối đa {percent}% cho tiến trình {target.ProcessName} (PID {processId}). Windows có thể từ chối nếu tiến trình đã thuộc một nhóm kiểm soát không tương thích.";
     }
 

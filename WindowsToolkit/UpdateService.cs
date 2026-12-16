@@ -91,7 +91,7 @@ public sealed class UpdateService
 param(
     [Parameter(Mandatory=$true)][string]$CurrentPath,
     [Parameter(Mandatory=$true)][string]$NewPath,
-    [Parameter(Mandatory=$true)][int]$ProcessId,
+    [Parameter(Mandatory=$true)][int]$ProcessId
 )
 $ErrorActionPreference = 'Stop'
 function Write-UpdateLog([string]$Message) { }
@@ -138,7 +138,8 @@ try {
 
     Write-UpdateLog ('Update succeeded. New process ID: ' + $newProcess.Id)
     Remove-Item -LiteralPath $NewPath -Force -ErrorAction SilentlyContinue
-    # Keep the backup until a later successful update; it is a recovery copy.
+    # Giữ bản sao lưu để có thể khôi phục phiên bản trước nếu cần.
+    Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue
 } catch {
     Write-UpdateLog ('UPDATE FAILED: ' + $_.Exception.Message)
     Remove-Item -LiteralPath $tempPath -Force -ErrorAction SilentlyContinue
@@ -154,6 +155,7 @@ try {
         try { Start-Process -FilePath $CurrentPath; Write-UpdateLog 'Restarted previous application.' }
         catch { Write-UpdateLog ('Could not restart application: ' + $_.Exception.Message) }
     }
+    Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue
 }
 ";
         File.WriteAllText(script, scriptText);

@@ -11,6 +11,7 @@ using System.Text.RegularExpressions;
 using System.Globalization;
 using System.Windows.Threading;
 using System.Windows.Media.Animation;
+using LibreHardwareMonitor.Hardware;
 
 namespace WindowsToolkit;
 
@@ -21,6 +22,9 @@ public partial class MainWindow : Window
     private readonly UpdateService _updater = new();
     private readonly DispatcherTimer _metricsTimer = new() { Interval = TimeSpan.FromSeconds(3) };
     private bool _metricsRefreshing;
+    private static readonly object CpuSensorLock = new();
+    private static readonly Computer CpuSensorComputer = new() { IsCpuEnabled = true };
+    private static bool _cpuSensorComputerOpened;
     private List<ToolkitService.CrackLicenseKeyCandidate> _pendingCrackCandidates = new();
     private DateTime _lastDiskSnapshotAt = DateTime.MinValue;
     private bool _updateAvailable;
@@ -354,7 +358,8 @@ public partial class MainWindow : Window
         UpdateGauge(MainRamGauge, m.Percent, $"{m.Percent:0}%", $"{m.UsedGb:0.0} / {m.TotalGb:0.0} GB used");
         var cpu = _tools.GetCpuLoad();
         UpdateGauge(MiniCpuGauge, cpu, $"{cpu:0}%", "Processor");
-        UpdateGauge(MainCpuGauge, cpu, $"{cpu:0}%", _tools.GetCpuName());
+        var cpuTemperature = ReadCpuTemperature();
+        UpdateGauge(MainCpuGauge, cpu, $"{cpu:0}%", FormatCpuTemperature(cpuTemperature));
         UpdateGauge(MiniSsdGauge, _cachedDiskSnapshot.HealthAvailable ? _cachedDiskSnapshot.Health : double.NaN, _cachedDiskSnapshot.ValueText, _cachedDiskSnapshot.Detail);
         UpdateGauge(MainSsdGauge, _cachedDiskSnapshot.HealthAvailable ? _cachedDiskSnapshot.Health : double.NaN, _cachedDiskSnapshot.ValueText, _cachedDiskSnapshot.Detail);
         MiniSsdGauge.Label = MainSsdGauge.Label = _cachedDiskSnapshot.Label + " HEALTH";
@@ -378,15 +383,16 @@ public partial class MainWindow : Window
             {
                 var memory = _tools.GetMemory();
                 var cpu = _tools.GetCpuLoad();
+                var cpuTemperature = ReadCpuTemperature();
                 var gpu = ReadNvidiaTelemetry();
                 var disk = DateTime.UtcNow - _lastDiskSnapshotAt >= TimeSpan.FromSeconds(60) ? _tools.GetDashboardDiskSnapshot() : _cachedDiskSnapshot;
-                return (memory, cpu, gpu, disk);
+                return (memory, cpu, cpuTemperature, gpu, disk);
             });
             var m = snapshot.memory;
             UpdateGauge(MiniRamGauge, m.Percent, $"{m.Percent:0}%", $"{m.UsedGb:0.0}/{m.TotalGb:0.0} GB");
             UpdateGauge(MainRamGauge, m.Percent, $"{m.Percent:0}%", $"{m.UsedGb:0.0} / {m.TotalGb:0.0} GB used");
             UpdateGauge(MiniCpuGauge, snapshot.cpu, $"{snapshot.cpu:0}%", "Processor");
-            UpdateGauge(MainCpuGauge, snapshot.cpu, $"{snapshot.cpu:0}%", _tools.GetCpuName());
+            UpdateGauge(MainCpuGauge, snapshot.cpu, $"{snapshot.cpu:0}%", FormatCpuTemperature(snapshot.cpuTemperature));
             var gpu = snapshot.gpu;
             _cachedDiskSnapshot = snapshot.disk;
             _lastDiskSnapshotAt = DateTime.UtcNow;
@@ -407,6 +413,58 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) { StatusText.Text = "Live monitor: " + ex.Message; }
         finally { _metricsRefreshing = false; }
+    }
+
+    private static string FormatCpuTemperature(double temperature) =>
+        double.IsFinite(temperature) ? $"Temp {temperature:0} °C" : "Temp N/A";
+
+    private static double ReadCpuTemperature()
+    {
+        lock (CpuSensorLock)
+        {
+            try
+            {
+                if (!_cpuSensorComputerOpened)
+                {
+                    CpuSensorComputer.Open();
+                    _cpuSensorComputerOpened = true;
+                }
+
+                foreach (var cpu in CpuSensorComputer.Hardware.Where(h => h.HardwareType == HardwareType.Cpu))
+                {
+                    cpu.Update();
+                    var sensors = new List<ISensor>();
+                    CollectCpuSensors(cpu, sensors);
+                    var temperatures = sensors
+                        .Where(s => s.SensorType == SensorType.Temperature && s.Value.HasValue)
+                        .Select(s => new { s.Name, Value = (double)s.Value!.Value })
+                        .Where(s => s.Value is >= 0 and <= 120)
+                        .ToList();
+
+                    var package = temperatures.FirstOrDefault(s =>
+                        s.Name.Contains("Package", StringComparison.OrdinalIgnoreCase) ||
+                        s.Name.Contains("CPU", StringComparison.OrdinalIgnoreCase));
+                    if (package is not null) return package.Value;
+                    if (temperatures.Count > 0) return temperatures.Max(s => s.Value);
+                }
+            }
+            catch
+            {
+                // Sensor access can be unavailable on some motherboards or without driver permissions.
+            }
+        }
+
+        return double.NaN;
+    }
+
+    private static void CollectCpuSensors(IHardware hardware, List<ISensor> sensors)
+    {
+        sensors.AddRange(hardware.Sensors);
+        foreach (var subHardware in hardware.SubHardware)
+        {
+            subHardware.Update();
+            CollectCpuSensors(subHardware, sensors);
+        }
     }
 
     private sealed record GpuTelemetry(bool Available, double Usage, double Temperature, double MemoryUsed, double MemoryTotal);

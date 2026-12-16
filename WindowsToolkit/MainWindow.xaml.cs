@@ -471,8 +471,14 @@ public partial class MainWindow : Window
             catch (Exception ex)
             {
                 _pendingCrackCandidates.Clear();
-                CrackUninstallPanel.Visibility = Visibility.Collapsed;
+                UpdateCrackRemovalButtons();
                 report += Environment.NewLine + "CRACK KEY REVIEW: Không thể hoàn tất đối chiếu an toàn: " + ex.Message;
+                MessageBox.Show(
+                    "Không thể hoàn tất bước đối chiếu key Windows/Office.\r\n\r\n" + ex.Message +
+                    "\r\n\r\nWindows Toolkit chưa kết luận máy sạch và không thực hiện gỡ key. Hãy gửi báo cáo scan để kiểm tra lỗi.",
+                    "Windows Toolkit • License scan warning",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
                 progress.Report("100|License scan completed with a crack-review warning.");
                 return report;
             }

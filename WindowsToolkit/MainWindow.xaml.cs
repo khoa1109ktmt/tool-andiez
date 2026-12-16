@@ -39,6 +39,7 @@ public partial class MainWindow : Window
         }
         _metricsTimer.Tick += async (_, _) => await RefreshLiveMetricsAsync();
         Loaded += async (_, _) => { await RefreshLiveMetricsAsync(); _metricsTimer.Start(); await CheckUpdatesQuietlyAsync(); };
+        ContentRendered += (_, _) => App.WriteLog("MainWindow content rendered successfully", null);
         Closed += (_, _) => _metricsTimer.Stop();
     }
 

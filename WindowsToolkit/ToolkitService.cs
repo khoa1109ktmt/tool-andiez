@@ -64,6 +64,64 @@ public sealed class ToolkitService
     public string GetWindowsName() => $"{Environment.OSVersion.VersionString}";
     public sealed record ProcessRow(string Name, int Id, double RamMb);
     public List<ProcessRow> GetTopProcesses() => Process.GetProcesses().Select(p => { try { return new ProcessRow(p.ProcessName, p.Id, Math.Round(p.WorkingSet64 / 1048576d, 1)); } catch { return new ProcessRow(p.ProcessName, p.Id, 0); } }).OrderByDescending(p => p.RamMb).Take(20).ToList();
+    public sealed record RamAppCandidate(string Name, int Id, double RamMb, string WindowTitle);
+    private static readonly HashSet<string> ProtectedProcessNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "WindowsToolkit", "System", "Registry", "Idle", "smss", "csrss", "wininit", "services",
+        "lsass", "winlogon", "svchost", "dwm", "fontdrvhost", "explorer", "sihost", "ShellExperienceHost",
+        "StartMenuExperienceHost", "RuntimeBroker", "SearchHost", "SearchIndexer", "SecurityHealthService",
+        "MsMpEng", "NisSrv", "audiodg", "spoolsv", "WmiPrvSE", "taskhostw", "ctfmon"
+    };
+
+    public List<RamAppCandidate> GetRamOptimizationCandidates()
+    {
+        var currentSession = Process.GetCurrentProcess().SessionId;
+        var candidates = new List<RamAppCandidate>();
+        foreach (var process in Process.GetProcesses())
+        {
+            try
+            {
+                if (process.Id == Environment.ProcessId ||
+                    process.SessionId != currentSession ||
+                    process.MainWindowHandle == IntPtr.Zero ||
+                    ProtectedProcessNames.Contains(process.ProcessName) ||
+                    process.WorkingSet64 < 150L * 1024 * 1024)
+                    continue;
+
+                var title = process.MainWindowTitle;
+                if (string.IsNullOrWhiteSpace(title)) continue;
+                candidates.Add(new RamAppCandidate(process.ProcessName, process.Id,
+                    Math.Round(process.WorkingSet64 / 1048576d, 1), title));
+            }
+            catch { /* Process may exit or become inaccessible during the scan. */ }
+            finally { process.Dispose(); }
+        }
+        return candidates.OrderByDescending(x => x.RamMb).ToList();
+    }
+
+    public string CloseApplicationGracefully(int processId)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(processId);
+            if (process.Id == Environment.ProcessId || ProtectedProcessNames.Contains(process.ProcessName))
+                return $"Skipped protected process PID {processId}.";
+            if (process.MainWindowHandle == IntPtr.Zero)
+                return $"Skipped {process.ProcessName} (its main window is no longer available).";
+            var name = process.ProcessName;
+            if (!process.CloseMainWindow())
+                return $"Could not send a normal close request to {name} (PID {processId}); it was left running.";
+            if (process.WaitForExit(4000))
+            {
+                Log($"User-approved app closed gracefully: {name} (PID {processId}).");
+                return $"Closed: {name} (PID {processId}).";
+            }
+            return $"Close request sent to {name} (PID {processId}), but it is still running. It was NOT force-terminated; check for a save prompt.";
+        }
+        catch (ArgumentException) { return $"Process PID {processId} has already exited."; }
+        catch (Exception ex) { return $"Could not close PID {processId}: {ex.Message}"; }
+    }
+
     public string GetCpuReport()
     {
         var b = new StringBuilder($"CPU / PROCESS REPORT • {DateTime.Now}\r\nWindows: {GetWindowsName()}\r\n\r\n");

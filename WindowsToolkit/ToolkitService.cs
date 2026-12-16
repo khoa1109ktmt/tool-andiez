@@ -1,5 +1,6 @@
 using System.IO;
 using System.Diagnostics;
+using System.ComponentModel;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
@@ -32,6 +33,177 @@ public sealed class ToolkitService
     // Nhật ký tệp đã được loại bỏ: mọi kết quả được trả về giao diện ứng dụng.
     private static void Log(string s) { }
     private static bool IsAdmin() => new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
+
+    private const string CpuSettingsKey = @"Software\Andiez\WindowsToolkit\CpuSafeCheck";
+    private const string ProcessorSubgroup = "SUB_PROCESSOR";
+    private const string ProcessorMaximumSetting = "PROCTHROTTLEMAX";
+    private const string ProcessorSubgroupGuid = "54533251-82be-4824-96c1-47b60b740d00";
+    private const string ProcessorMaximumGuid = "bc5038f7-23e0-4960-96da-33abaf5935ec";
+
+    public string ApplyCpuPowerLimit(int percent)
+    {
+        RequireAdmin();
+        if (percent is < 50 or > 100)
+            throw new ArgumentOutOfRangeException(nameof(percent), "Mức giới hạn CPU phải nằm trong khoảng 50–100%.");
+
+        var activeOutput = Run("powercfg.exe", "/getactivescheme");
+        var match = Regex.Match(activeOutput, @"[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}");
+        if (!match.Success) throw new InvalidOperationException("Không xác định được cấu hình nguồn Windows đang sử dụng.");
+        var scheme = match.Value;
+        var powerKeyPath = $@"SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes\{scheme}\{ProcessorSubgroupGuid}\{ProcessorMaximumGuid}";
+        using var powerKey = Registry.LocalMachine.OpenSubKey(powerKeyPath);
+        var ac = powerKey?.GetValue("ACSettingIndex") is int acValue ? acValue : 100;
+        var dc = powerKey?.GetValue("DCSettingIndex") is int dcValue ? dcValue : 100;
+
+        using (var saved = Registry.CurrentUser.CreateSubKey(CpuSettingsKey))
+        {
+            if (saved?.GetValue("OriginalAC") is null)
+            {
+                saved?.SetValue("Scheme", scheme, RegistryValueKind.String);
+                saved?.SetValue("OriginalAC", ac, RegistryValueKind.DWord);
+                saved?.SetValue("OriginalDC", dc, RegistryValueKind.DWord);
+            }
+        }
+
+        Run("powercfg.exe", $"/setacvalueindex {scheme} {ProcessorSubgroup} {ProcessorMaximumSetting} {percent}");
+        Run("powercfg.exe", $"/setdcvalueindex {scheme} {ProcessorSubgroup} {ProcessorMaximumSetting} {percent}");
+        Run("powercfg.exe", $"/S {scheme}");
+        return $"Đã đặt mức CPU tối đa là {percent}% cho cả nguồn điện và pin trong cấu hình nguồn hiện tại.\r\n\r\nMức giới hạn thấp hơn có thể giảm nhiệt và điện năng nhưng cũng làm giảm hiệu năng. Nhiệt độ thực tế còn phụ thuộc tải, tản nhiệt và môi trường; không có mức nhiệt cố định được đảm bảo.\r\n\r\nThiết lập gốc đã được lưu trong Registry để có thể khôi phục.";
+    }
+
+    public string RestoreCpuPowerLimit()
+    {
+        RequireAdmin();
+        using var saved = Registry.CurrentUser.OpenSubKey(CpuSettingsKey, writable: true);
+        if (saved is null || saved.GetValue("Scheme") is not string scheme ||
+            saved.GetValue("OriginalAC") is not int ac || saved.GetValue("OriginalDC") is not int dc)
+            return "Không tìm thấy thiết lập CPU gốc đã lưu. Không có thay đổi nào được thực hiện.";
+
+        Run("powercfg.exe", $"/setacvalueindex {scheme} {ProcessorSubgroup} {ProcessorMaximumSetting} {ac}");
+        Run("powercfg.exe", $"/setdcvalueindex {scheme} {ProcessorSubgroup} {ProcessorMaximumSetting} {dc}");
+        Run("powercfg.exe", $"/S {scheme}");
+        saved.DeleteValue("Scheme", false);
+        saved.DeleteValue("OriginalAC", false);
+        saved.DeleteValue("OriginalDC", false);
+        return "Đã khôi phục chính xác giới hạn CPU nguồn điện và pin về giá trị trước khi Windows Toolkit thay đổi.";
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct JobCpuRateControl
+    {
+        public uint ControlFlags;
+        public uint CpuRate;
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr CreateJobObject(IntPtr attributes, string name);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr OpenJobObject(uint desiredAccess, bool inheritHandle, string name);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetInformationJobObject(IntPtr job, int infoClass, IntPtr info, uint length);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr OpenProcess(uint access, bool inheritHandle, int processId);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool CloseHandle(IntPtr handle);
+
+    public string ApplyProcessCpuLimit(int processId, int percent)
+    {
+        RequireAdmin();
+        if (percent is < 1 or > 100) throw new ArgumentOutOfRangeException(nameof(percent));
+        using var target = Process.GetProcessById(processId);
+        if (processId == Environment.ProcessId || ProtectedProcessNames.Contains(target.ProcessName))
+            throw new InvalidOperationException("Không thể giới hạn Windows Toolkit hoặc tiến trình hệ thống được bảo vệ.");
+
+        var jobName = $@"Local\WindowsToolkitCpuLimit_{processId}";
+        var job = CreateJobObject(IntPtr.Zero, jobName);
+        if (job == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error(), "Không thể tạo nhóm kiểm soát CPU.");
+
+        var info = new JobCpuRateControl { ControlFlags = 0x1u | 0x4u, CpuRate = (uint)(percent * 100) };
+        var memory = Marshal.AllocHGlobal(Marshal.SizeOf<JobCpuRateControl>());
+        try
+        {
+            Marshal.StructureToPtr(info, memory, false);
+            if (!SetInformationJobObject(job, 15, memory, (uint)Marshal.SizeOf<JobCpuRateControl>()))
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "Windows không hỗ trợ áp dụng giới hạn CPU cho nhóm tiến trình này.");
+
+            var processHandle = OpenProcess(0x0100u | 0x0001u, false, processId);
+            if (processHandle == IntPtr.Zero)
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "Không đủ quyền truy cập tiến trình. Hãy chạy ứng dụng bằng quyền Quản trị viên.");
+            try
+            {
+                if (!AssignProcessToJobObject(job, processHandle))
+                    throw new Win32Exception(Marshal.GetLastWin32Error(), "Không thể đưa tiến trình vào nhóm kiểm soát CPU. Tiến trình có thể đã thuộc một nhóm Job khác của Windows.");
+            }
+            finally { CloseHandle(processHandle); }
+        }
+        catch
+        {
+            CloseHandle(job);
+            throw;
+        }
+        Marshal.FreeHGlobal(memory);
+        CloseHandle(job);
+        return $"Đã áp dụng giới hạn CPU tối đa {percent}% cho tiến trình {target.ProcessName} (PID {processId}). Windows có thể từ chối nếu tiến trình đã thuộc một nhóm kiểm soát không tương thích.";
+    }
+
+    public string RestoreProcessCpuLimit(int processId)
+    {
+        var jobName = $@"Local\WindowsToolkitCpuLimit_{processId}";
+        var job = OpenJobObject(0x0002u, false, jobName);
+        if (job == IntPtr.Zero)
+            return "Không tìm thấy giới hạn CPU do Windows Toolkit tạo cho PID này. Tiến trình có thể đã đóng hoặc giới hạn đã được gỡ.";
+        try
+        {
+            var info = new JobCpuRateControl { ControlFlags = 0, CpuRate = 0 };
+            var memory = Marshal.AllocHGlobal(Marshal.SizeOf<JobCpuRateControl>());
+            try
+            {
+                Marshal.StructureToPtr(info, memory, false);
+                if (!SetInformationJobObject(job, 15, memory, (uint)Marshal.SizeOf<JobCpuRateControl>()))
+                    throw new Win32Exception(Marshal.GetLastWin32Error(), "Không thể khôi phục giới hạn CPU cho tiến trình này.");
+            }
+            finally { Marshal.FreeHGlobal(memory); }
+        }
+        finally { CloseHandle(job); }
+        return $"Đã gỡ giới hạn CPU do Windows Toolkit áp dụng cho PID {processId}.";
+    }
+
+    public string ClearGpuCache()
+    {
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var paths = new[]
+        {
+            Path.Combine(local, "D3DSCache"),
+            Path.Combine(local, "NVIDIA", "DXCache"),
+            Path.Combine(local, "NVIDIA", "GLCache"),
+            Path.Combine(local, "NVIDIA Corporation", "NV_Cache")
+        };
+        long deletedBytes = 0;
+        var deletedFiles = 0;
+        var skippedFiles = 0;
+        foreach (var path in paths)
+        {
+            if (!Directory.Exists(path)) continue;
+            try
+            {
+                foreach (var file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
+                {
+                    try
+                    {
+                        var length = new FileInfo(file).Length;
+                        File.Delete(file);
+                        deletedBytes += length;
+                        deletedFiles++;
+                    }
+                    catch { skippedFiles++; }
+                }
+            }
+            catch { skippedFiles++; }
+        }
+        return $"Đã dọn bộ nhớ đệm đồ họa.\r\nSố tệp đã xóa: {deletedFiles}\r\nDung lượng giải phóng ước tính: {deletedBytes / 1048576d:0.0} MB\r\nTệp đang được Windows hoặc trình điều khiển sử dụng sẽ được bỏ qua. Cache sẽ tự được tạo lại khi cần.";
+    }
     private static void RequireAdmin() { if (!IsAdmin()) throw new InvalidOperationException("Run Windows Toolkit as Administrator to perform this operation."); }
     private static string Run(string file, string args, int timeout = 120000)
     {

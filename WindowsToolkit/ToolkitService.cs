@@ -336,7 +336,7 @@ public sealed class ToolkitService
                 var suffix = line[(line.IndexOf(':') + 1)..].Trim();
                 if (!suffix.Equals(lastFive, StringComparison.OrdinalIgnoreCase)) continue;
                 var invalid = Regex.IsMatch(status, @"NOTIFICATIONS|UNLICENSED|NON[- ]?GENUINE", RegexOptions.IgnoreCase);
-                return invalid || (IsKmsClientChannel(description) && Regex.IsMatch(status, @"LICENSED", RegexOptions.IgnoreCase));
+                return invalid || (IsKmsClientChannel(description) && Regex.IsMatch(status, @"^\s*-*LICENSED-*\s*$", RegexOptions.IgnoreCase));
             }
         }
         return false;
@@ -483,7 +483,7 @@ public sealed class ToolkitService
             var currentState = currentStatus.Success ? currentStatus.Groups[1].Value : "";
             var currentChannel = currentDescription.Success ? currentDescription.Groups[1].Value : "";
             var invalidState = Regex.IsMatch(currentState, @"NOTIFICATION|UNLICENSED|NON[- ]?GENUINE", RegexOptions.IgnoreCase);
-            var licensedKms = IsKmsClientChannel(currentChannel) && Regex.IsMatch(currentState, @"LICENSED", RegexOptions.IgnoreCase);
+            var licensedKms = IsKmsClientChannel(currentChannel) && Regex.IsMatch(currentState, @"^\s*-*LICENSED-*\s*$", RegexOptions.IgnoreCase);
             if (!currentKey.Success || !currentKey.Groups[1].Value.Equals(candidate.LastFive, StringComparison.OrdinalIgnoreCase) ||
                 !(invalidState || licensedKms))
                 throw new InvalidOperationException("Windows key suffix or reviewable activation channel no longer matches. Re-scan; no change was made.");

@@ -74,6 +74,7 @@ public partial class LoginWindow : Window
         }
 
         SetBusy(true);
+        await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Render);
         var progress = new Progress<AuthProgress>(p =>
         {
             LoginProgress.Value = p.Percent;
@@ -132,6 +133,20 @@ public partial class LoginWindow : Window
     {
         _busy = busy;
         ProgressPanel.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        ActionButtonsPanel.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
+        // Keep the processing view minimal: account fields and live progress only.
+        BrandText.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
+        HeadingText.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
+        SubtitleText.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
+        DisplayNamePanel.Visibility = busy || !_registerMode ? Visibility.Collapsed : Visibility.Visible;
+        ConfirmPasswordPanel.Visibility = busy || !_registerMode ? Visibility.Collapsed : Visibility.Visible;
+        RememberDeviceCheck.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
+        StatusText.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
+        FooterText.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
+        EmailInput.IsEnabled = !busy;
+        PasswordInput.IsEnabled = !busy;
+        DisplayNameInput.IsEnabled = !busy;
+        ConfirmPasswordInput.IsEnabled = !busy;
         if (busy)
         {
             LoginProgress.Value = 0;
@@ -143,6 +158,6 @@ public partial class LoginWindow : Window
         ForgotButton.IsEnabled = !busy;
         ModeButton.IsEnabled = !busy;
         RememberDeviceCheck.IsEnabled = !busy;
-        SubmitButton.Content = busy ? "ĐANG XỬ LÝ..." : (_registerMode ? "TẠO TÀI KHOẢN" : "ĐĂNG NHẬP");
+        SubmitButton.Content = _registerMode ? "TẠO TÀI KHOẢN" : "ĐĂNG NHẬP";
     }
 }

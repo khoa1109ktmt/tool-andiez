@@ -40,11 +40,11 @@
                 BorderThickness="1" CornerRadius="18" HorizontalAlignment="Center"
                 VerticalAlignment="Center">
             <StackPanel>
-                <TextBlock Text="WINDOWS TOOLKIT" Foreground="#F59E0B" FontSize="11"
+                <TextBlock x:Name="BrandText" Text="WINDOWS TOOLKIT" Foreground="#F59E0B" FontSize="11"
                            FontWeight="Bold" HorizontalAlignment="Center"/>
                 <TextBlock Text="Welcome back" x:Name="HeadingText" FontSize="27"
                            FontWeight="Bold" HorizontalAlignment="Center" Margin="0,7,0,4"/>
-                <TextBlock Text="Đăng nhập để tiếp tục sử dụng Windows Toolkit"
+                <TextBlock x:Name="SubtitleText" Text="Đăng nhập để tiếp tục sử dụng Windows Toolkit"
                            Foreground="#9CA3AF" FontSize="11" TextWrapping="Wrap"
                            TextAlignment="Center" Margin="0,0,0,22"/>
                 <StackPanel x:Name="DisplayNamePanel" Visibility="Collapsed">
@@ -76,13 +76,15 @@
                                  Value="0" Foreground="#F59E0B" Background="#334155"
                                  BorderThickness="0"/>
                 </StackPanel>
-                <Button x:Name="SubmitButton" Content="ĐĂNG NHẬP" Background="#F59E0B"
-                        Foreground="#172033" Click="Submit_Click" Height="43"/>
-                <Button x:Name="ForgotButton" Content="Quên mật khẩu?" Background="Transparent"
-                        Foreground="#93C5FD" Click="Forgot_Click"/>
-                <Button x:Name="ModeButton" Content="Chưa có tài khoản? Đăng ký"
-                        Background="Transparent" Foreground="#CBD5E1" Click="Mode_Click"/>
-                <TextBlock Text="Kết nối Internet bắt buộc • Phiên đăng nhập được mã hóa và gắn với thiết bị"
+                <StackPanel x:Name="ActionButtonsPanel">
+                    <Button x:Name="SubmitButton" Content="ĐĂNG NHẬP" Background="#F59E0B"
+                            Foreground="#172033" Click="Submit_Click" Height="43"/>
+                    <Button x:Name="ForgotButton" Content="Quên mật khẩu?" Background="Transparent"
+                            Foreground="#93C5FD" Click="Forgot_Click"/>
+                    <Button x:Name="ModeButton" Content="Chưa có tài khoản? Đăng ký"
+                            Background="Transparent" Foreground="#CBD5E1" Click="Mode_Click"/>
+                </StackPanel>
+                <TextBlock x:Name="FooterText" Text="Kết nối Internet bắt buộc • Phiên đăng nhập được mã hóa và gắn với thiết bị"
                            Foreground="#64748B" FontSize="10" TextAlignment="Center"
                            TextWrapping="Wrap" Margin="0,15,0,0"/>
             </StackPanel>

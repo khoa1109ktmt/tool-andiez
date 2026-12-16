@@ -871,7 +871,6 @@ public partial class MainWindow : Window
 
             var progress = new Progress<string>(message =>
             {
-                ProgressLabel.Text = message;
                 StatusText.Text = "Đang tải và xác minh bản cập nhật...";
                 var match = Regex.Match(message, @"(\d{1,3})\s*%");
                 if (match.Success && int.TryParse(match.Groups[1].Value, out var percent))
@@ -880,6 +879,13 @@ public partial class MainWindow : Window
                     OperationProgress.Value = percent;
                     ProgressPercent.Text = $"{percent}%";
                 }
+
+                // Keep the percentage in the single dedicated percentage label,
+                // not duplicated inside the progress description.
+                var description = Regex.Replace(message, @"\d{1,3}\s*%", "").Trim(' ', '-', '•', ':');
+                ProgressLabel.Text = string.IsNullOrWhiteSpace(description)
+                    ? "Đang tải bản cập nhật..."
+                    : description;
             });
 
             var downloaded = await _updater.DownloadAndVerifyAsync(result, progress);

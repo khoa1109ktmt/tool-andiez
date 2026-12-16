@@ -278,7 +278,7 @@
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <StackPanel Grid.Row="0" Margin="5,3,5,9">
                         <TextBlock Style="{StaticResource NavLabel}" Text="KHU VỰC CÔNG CỤ" Foreground="#F59E0B" FontSize="10" FontWeight="Bold"/>
-                        <TextBlock Style="{StaticResource NavLabel}" Text="Toolbox" Foreground="#E5E7EB" FontSize="20" FontWeight="Bold" Margin="0,4,0,0"/>
+                        <TextBlock Style="{StaticResource NavLabel}" Text="Bộ công cụ" Foreground="#E5E7EB" FontSize="20" FontWeight="Bold" Margin="0,4,0,0"/>
                     </StackPanel>
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False">
                         <StackPanel>
@@ -322,7 +322,7 @@
                         <Border Height="2" Width="48" Background="#6F8EAD" HorizontalAlignment="Left" CornerRadius="1" Margin="0,9,0,0"/>
                     </StackPanel>
                     <Border Grid.Row="1" Background="{StaticResource PanelSoftGradient}" CornerRadius="8" Padding="8" Margin="0,0,0,7">
-                        <TextBlock x:Name="ActionHint" Text="Choose a tool from the left navigation." TextWrapping="Wrap" Foreground="#CBD5E1" FontSize="11"/>
+                        <TextBlock x:Name="ActionHint" Text="Chọn một chức năng ở thanh điều hướng bên trái." TextWrapping="Wrap" Foreground="#CBD5E1" FontSize="11"/>
                     </Border>
                     <WrapPanel Grid.Row="2" x:Name="ActionPanel" Margin="0,0,0,8"/>
                     <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False">
@@ -339,7 +339,7 @@
                             <Border x:Name="ProgressPanel" Visibility="Collapsed" Background="#202938" BorderBrush="#334155" BorderThickness="1" CornerRadius="9" Padding="11" Margin="0,0,0,10">
                                 <StackPanel>
                                     <DockPanel Margin="0,0,0,7">
-                                        <TextBlock x:Name="ProgressLabel" Text="Ready" Foreground="#202938" FontSize="11"/>
+                                        <TextBlock x:Name="ProgressLabel" Text="Sẵn sàng" Foreground="#CBD5E1" FontSize="11"/>
                                         <TextBlock x:Name="ProgressPercent" Text="0%" Foreground="#F59E0B" FontWeight="Bold" DockPanel.Dock="Right"/>
                                     </DockPanel>
                                     <ProgressBar x:Name="OperationProgress" Minimum="0" Maximum="100" Value="0" Height="8" Background="#334155" Foreground="#F59E0B" BorderThickness="0"/>

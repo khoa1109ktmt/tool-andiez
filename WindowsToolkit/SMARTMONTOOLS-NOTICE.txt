@@ -1,0 +1,8 @@
+Third-party component: Smartmontools 7.5
+Component: smartctl.exe
+Upstream project: https://www.smartmontools.org/
+Source release: https://github.com/smartmontools/smartmontools/releases/tag/RELEASE_7_5
+Corresponding source archive: https://github.com/smartmontools/smartmontools/releases/download/RELEASE_7_5/smartmontools-7.5.tar.gz
+License: GNU General Public License version 2 or later (GPL-2.0-or-later).
+The complete GPL version 2 license text is included in SMARTMONTOOLS-COPYING.txt.
+Smartmontools is an independent third-party project and is not affiliated with Windows Toolkit.

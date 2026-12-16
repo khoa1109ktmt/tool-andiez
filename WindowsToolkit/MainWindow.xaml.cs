@@ -329,6 +329,28 @@ public partial class MainWindow : Window
         AddAction("Open Optimize Drives in Windows", () => Process.Start(new ProcessStartInfo("dfrgui.exe") { UseShellExecute = true }));
     }
 
+    private void Drivers_Click(object s, RoutedEventArgs e)
+    {
+        SetPage("Driver Scanner", "Identify this PC and inspect installed device drivers for missing or reported errors.", "Read-only scan: Windows Plug and Play and signed-driver inventory. It can identify missing/problem devices and show installed versions; it cannot reliably declare the newest driver without checking the exact OEM model and release notes. Serial number stays on this PC and is not automatically sent anywhere.");
+        AddAsyncAction("Scan PC & installed drivers", async progress =>
+        {
+            progress.Report("10|Reading PC manufacturer, model and BIOS serial...");
+            return await Task.Run(() => new DriverService().CreateDriverReport(progress));
+        });
+        AddAction("Open official manufacturer support page", () =>
+        {
+            var url = new DriverService().GetManufacturerSupportUrl();
+            if (string.IsNullOrWhiteSpace(url))
+            {
+                ShowOutput("Could not identify a supported PC manufacturer automatically. Use Windows Update > Advanced options > Optional updates, or visit the PC manufacturer's official support site.");
+                return;
+            }
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+            ShowOutput("Opened the manufacturer's official support page. Enter the model or serial number there to locate the exact driver package. Review compatibility and release notes before installing.");
+        });
+        AddAction("Open Windows Optional Driver Updates", () => Process.Start(new ProcessStartInfo("ms-settings:windowsupdate-optionalupdates") { UseShellExecute = true }));
+    }
+
     private void License_Click(object s, RoutedEventArgs e)
     {
         SetPage("License & Security Check", "Read-only inspection of Windows and Microsoft Office activation status, installed license metadata and common activation-tool indicators.", "This scan does not activate, deactivate, remove or modify licenses. It shows only partial product-key identifiers (last five characters), never full keys. KMS / volume licensing can be legitimate in workplaces; suspicious-tool indicators are not proof of piracy.");

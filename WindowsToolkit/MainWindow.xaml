@@ -266,6 +266,13 @@
                                     <ProgressBar x:Name="OperationProgress" Minimum="0" Maximum="100" Value="0" Height="8" Background="#334155" Foreground="#F59E0B" BorderThickness="0"/>
                                 </StackPanel>
                             </Border>
+                            <Border x:Name="CrackUninstallPanel" Visibility="Collapsed" Background="#26364B" BorderBrush="#6F8EAD" BorderThickness="1" CornerRadius="9" Padding="12" Margin="0,0,0,10">
+                                <StackPanel>
+                                    <TextBlock Text="UNINSTALL KEY CRACK" Foreground="#67D5F2" FontSize="13" FontWeight="Bold"/>
+                                    <TextBlock Text="Review only suspicious, unlicensed key entries. Legitimate OEM / Retail / MAK / organizational KMS licenses are protected. Every removal requires individual confirmation." Foreground="#CBD5E1" FontSize="11" TextWrapping="Wrap" Margin="0,5,0,9"/>
+                                    <Button x:Name="UninstallCrackKeysButton" Content="SCAN &amp; REVIEW CRACK KEYS" Click="UninstallCrackKeys_Click" HorizontalAlignment="Left" MinWidth="230" Background="#3A2630" BorderBrush="#A85A68" Foreground="#FFE4E6"/>
+                                </StackPanel>
+                            </Border>
                             <DataGrid x:Name="ProcessGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" Visibility="Visible" Height="300" Margin="0,4,0,10">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="PROCESS" Binding="{Binding Name}" Width="*"/>

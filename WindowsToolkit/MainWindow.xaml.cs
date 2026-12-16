@@ -16,6 +16,7 @@ namespace WindowsToolkit;
 
 public partial class MainWindow : Window
 {
+    private readonly AuthService _auth;
     private readonly ToolkitService _tools = new();
     private readonly UpdateService _updater = new();
     private readonly DispatcherTimer _metricsTimer = new() { Interval = TimeSpan.FromSeconds(3) };
@@ -23,13 +24,13 @@ public partial class MainWindow : Window
     private List<ToolkitService.CrackLicenseKeyCandidate> _pendingCrackCandidates = new();
     private DateTime _lastDiskSnapshotAt = DateTime.MinValue;
     private (bool HealthAvailable, double Health, string ValueText, string Detail, string Label) _cachedDiskSnapshot = (false, double.NaN, "N/A", "Reading disk...", "SSD");
-    public MainWindow()
+
+    public MainWindow(AuthService auth, AuthService.AuthProfile profile)
     {
+        _auth = auth;
         InitializeComponent();
         CreateDesktopShortcutIfMissing();
-        AdminLabel.Text = IsAdministrator() ? "Administrator mode" : "Standard mode";
-        var appVersion = Assembly.GetExecutingAssembly().GetName().Version;
-        VersionText.Text = $"Version {appVersion?.Major ?? 0}.{appVersion?.Minor ?? 0}.{appVersion?.Build ?? 0}";
+        AdminLabel.Text = profile.Email + " • " + profile.Role.ToUpperInvariant();
         try
         {
             ShowDashboard();
@@ -37,7 +38,6 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            // A telemetry or dashboard snapshot failure must not prevent the whole app opening.
             App.WriteLog("Dashboard initialization failed; safe mode enabled", ex);
             SetPage("Dashboard & RAM", "Live system overview • RAM, CPU and NVIDIA GPU telemetry.", "Some startup metrics are unavailable. The app remains open; see the startup log for details.");
             ShowOutput("Dashboard initialization warning. Windows Toolkit is running in safe mode.\r\n" + ex.Message);
@@ -48,22 +48,37 @@ public partial class MainWindow : Window
         Closed += (_, _) => _metricsTimer.Stop();
     }
 
+    private async void Logout_Click(object sender, RoutedEventArgs e)
+    {
+        LogoutButton.IsEnabled = false;
+        await _auth.SignOutAsync();
+        Hide();
+        var login = new LoginWindow(_auth);
+        Application.Current.MainWindow = login;
+        if (login.ShowDialog() == true && _auth.CurrentProfile is not null)
+        {
+            var next = new MainWindow(_auth, _auth.CurrentProfile);
+            Application.Current.MainWindow = next;
+            next.Show();
+            Close();
+            return;
+        }
+        Application.Current.Shutdown();
+    }
+
     private static void CreateDesktopShortcutIfMissing()
     {
         try
         {
             var exePath = Environment.ProcessPath;
             if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath)) return;
-
             var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
             var shortcutPath = Path.Combine(desktop, "Windows Toolkit.lnk");
             if (File.Exists(shortcutPath)) return;
-
             var shellType = Type.GetTypeFromProgID("WScript.Shell");
             if (shellType is null) return;
             object? shellObject = Activator.CreateInstance(shellType);
             if (shellObject is null) return;
-
             try
             {
                 dynamic shell = shellObject;
@@ -80,10 +95,7 @@ public partial class MainWindow : Window
                     System.Runtime.InteropServices.Marshal.FinalReleaseComObject(shellObject);
             }
         }
-        catch
-        {
-            // Shortcut creation is optional and must never prevent the toolkit from starting.
-        }
+        catch { }
     }
 
     private void NavButton_PreviewMouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)

@@ -32,6 +32,29 @@ public partial class MainWindow : Window
         ActionPanel.Children.Add(b);
     }
     private void ShowOutput(string value) { OutputBox.Visibility = Visibility.Visible; ProcessGrid.Visibility = Visibility.Collapsed; OutputBox.Text = value; StatusText.Text = "Completed • " + DateTime.Now.ToString("HH:mm:ss"); }
+    private void AddAsyncAction(string label, Func<IProgress<string>, Task<string>> action, bool warning = false)
+    {
+        var b = new Button { Content = label, MinWidth = 210, Background = warning ? System.Windows.Media.Brushes.DarkGoldenrod : (System.Windows.Media.Brush)FindResource("Panel") };
+        b.Click += async (_, _) =>
+        {
+            b.IsEnabled = false;
+            try
+            {
+                OutputBox.Visibility = Visibility.Visible;
+                ProcessGrid.Visibility = Visibility.Collapsed;
+                OutputBox.Text = "Please wait...";
+                var progress = new Progress<string>(message => { StatusText.Text = message; ActionHint.Text = message; });
+                var result = await action(progress);
+                ShowOutput(result);
+            }
+            catch (Exception ex)
+            {
+                ShowOutput("OPERATION FAILED\r\n" + ex.Message + "\r\n\r\nCheck that Windows Toolkit is running as Administrator. If the issue continues, send this error to support.");
+            }
+            finally { b.IsEnabled = true; }
+        };
+        ActionPanel.Children.Add(b);
+    }
     private void ShowDashboard()
     {
         SetPage("Dashboard & RAM", "Live memory snapshot and top processes.", "Refresh the system snapshot. High memory usage alone does not mean Windows needs a RAM cleaner.", true);
@@ -82,7 +105,11 @@ public partial class MainWindow : Window
     private void Repair_Click(object s, RoutedEventArgs e)
     {
         SetPage("Windows Repair", "Run built-in DISM and System File Checker repair commands.", "These operations can take a long time. Keep the computer powered on. Output is logged in the toolkit data folder.");
-        AddAction("Run DISM RestoreHealth + SFC", async () => { if (Confirm("Run DISM /RestoreHealth followed by SFC /Scannow?")) ShowOutput(await _tools.RunSystemRepairAsync()); }, true);
+        AddAsyncAction("Run DISM RestoreHealth + SFC", async progress =>
+        {
+            if (!Confirm("Run DISM /RestoreHealth followed by SFC /Scannow? This may take a long time. Keep the PC powered on.")) return "Repair cancelled by user.";
+            return await _tools.RunSystemRepairAsync(progress);
+        }, true);
     }
     private void Restore_Click(object s, RoutedEventArgs e)
     {

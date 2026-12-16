@@ -77,7 +77,11 @@
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="NavBorder" Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="7" Padding="{TemplateBinding Padding}">
+                                CornerRadius="7" Padding="{TemplateBinding Padding}"
+                                RenderTransformOrigin="0.5,0.5">
+                            <Border.RenderTransform>
+                                <ScaleTransform x:Name="NavPressScale" ScaleX="1" ScaleY="1"/>
+                            </Border.RenderTransform>
                             <Grid ClipToBounds="True">
                                 <Border x:Name="NavHoverOverlay" Background="#426F8EAD" CornerRadius="6" Opacity="0"/>
                                 <Border x:Name="NavAccentLine" Width="3" HorizontalAlignment="Left"
@@ -118,7 +122,41 @@
                                 </Trigger.ExitActions>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="NavBorder" Property="Opacity" Value="0.82"/>
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard HandoffBehavior="SnapshotAndReplace">
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="NavPressScale"
+                                                             Storyboard.TargetProperty="ScaleX" To="0.985"
+                                                             Duration="0:0:0.09">
+                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetName="NavPressScale"
+                                                             Storyboard.TargetProperty="ScaleY" To="0.985"
+                                                             Duration="0:0:0.09">
+                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetName="NavHoverOverlay"
+                                                             Storyboard.TargetProperty="Opacity" To="0.58"
+                                                             Duration="0:0:0.08"/>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard HandoffBehavior="SnapshotAndReplace">
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="NavPressScale"
+                                                             Storyboard.TargetProperty="ScaleX" To="1"
+                                                             Duration="0:0:0.18">
+                                                <DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.18"/></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetName="NavPressScale"
+                                                             Storyboard.TargetProperty="ScaleY" To="1"
+                                                             Duration="0:0:0.18">
+                                                <DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.18"/></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="NavBorder" Property="Opacity" Value="0.4"/>

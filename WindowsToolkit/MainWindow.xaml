@@ -46,12 +46,61 @@
             </Setter>
         </Style>
         <Style x:Key="NavButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Background" Value="#E87900"/>
-            <Setter Property="BorderBrush" Value="#263650"/>
+            <Setter Property="Background" Value="#1B2638"/>
+            <Setter Property="Foreground" Value="#DCE6F2"/>
+            <Setter Property="BorderBrush" Value="#26364B"/>
+            <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="HorizontalContentAlignment" Value="Left"/>
-            <Setter Property="Padding" Value="15,12"/>
-            <Setter Property="Margin" Value="0,0,0,7"/>
+            <Setter Property="Padding" Value="11,8"/>
+            <Setter Property="Margin" Value="0,0,0,5"/>
+            <Setter Property="FontSize" Value="12"/>
             <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="NavBorder" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="7" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="NavBorder" Property="Background" Value="#293B55"/>
+                                <Setter TargetName="NavBorder" Property="BorderBrush" Value="#E87900"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="NavBorder" Property="Background" Value="#3A2B1B"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="NavBorder" Property="Opacity" Value="0.4"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="Thumb">
+            <Setter Property="Background" Value="#7890A8"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Thumb">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="4" Opacity="0.72"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="ScrollBar">
+            <Setter Property="Width" Value="7"/>
+            <Setter Property="MinWidth" Value="7"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#7890A8"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Opacity" Value="0.38"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Opacity" Value="0.82"/>
+                </Trigger>
+            </Style.Triggers>
         </Style>
         <Style TargetType="DataGrid">
             <Setter Property="Background" Value="#131D30"/>
@@ -104,7 +153,7 @@
                 <StackPanel>
                     <TextBlock Text="PROCESSOR / CPU" Foreground="#C4A7FF" FontSize="10" FontWeight="Bold"/>
                     <TextBlock x:Name="CpuValue" Text="-" FontSize="25" FontWeight="Bold" Margin="0,5,0,1"/>
-                    <TextBlock Text="Live process snapshot" Foreground="#B5A9CC" FontSize="11"/>
+                    <TextBlock x:Name="CpuSub" Text="CPU model loading..." Foreground="#B5A9CC" FontSize="11" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
             </Border>
             <Border Grid.Column="2" Background="#352B1D" BorderBrush="#72512A" BorderThickness="1" CornerRadius="13" Padding="17" Margin="10,0,0,0">

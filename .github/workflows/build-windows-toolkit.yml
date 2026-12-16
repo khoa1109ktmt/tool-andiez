@@ -18,6 +18,44 @@ jobs:
       - name: Generate Windows Toolkit application icon
         shell: pwsh
         run: ./WindowsToolkit/create-app-icon.ps1
+      - name: Prepare smartmontools SMART reader and GPL source
+        shell: pwsh
+        run: |
+          $version = "7.5"
+          $work = Join-Path $env:RUNNER_TEMP "smartmontools"
+          $assets = Join-Path $PWD "WindowsToolkit/Assets"
+          New-Item -ItemType Directory -Force -Path $work, $assets | Out-Null
+
+          $installer = Join-Path $work "smartmontools-$version.win32-setup.exe"
+          $installerUrl = "https://github.com/smartmontools/smartmontools/releases/download/RELEASE_7_5/smartmontools-$version.win32-setup.exe"
+          Invoke-WebRequest -Uri $installerUrl -OutFile $installer
+
+          $installDir = Join-Path $work "install"
+          $install = Start-Process -FilePath $installer -ArgumentList @("/S", "/D=$installDir") -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "smartmontools installer failed with exit code $($install.ExitCode)." }
+
+          $smartctl = Join-Path $installDir "bin/smartctl.exe"
+          $driveDb = Join-Path $installDir "bin/drivedb.h"
+          if (-not (Test-Path $smartctl) -or -not (Test-Path $driveDb)) {
+            throw "smartmontools installer did not provide smartctl.exe and drivedb.h at the expected path."
+          }
+          Copy-Item $smartctl (Join-Path $assets "smartctl.exe") -Force
+          Copy-Item $driveDb (Join-Path $assets "drivedb.h") -Force
+
+          $sourceArchive = Join-Path $work "smartmontools-$version.tar.gz"
+          $sourceUrl = "https://github.com/smartmontools/smartmontools/releases/download/RELEASE_7_5/smartmontools-$version.tar.gz"
+          Invoke-WebRequest -Uri $sourceUrl -OutFile $sourceArchive
+          $sourceExtract = Join-Path $work "source"
+          New-Item -ItemType Directory -Force -Path $sourceExtract | Out-Null
+          tar -xzf $sourceArchive -C $sourceExtract
+          $copying = Join-Path $sourceExtract "smartmontools-$version/COPYING"
+          if (-not (Test-Path $copying)) { throw "The smartmontools GPL COPYING file was not found in the source archive." }
+          Copy-Item $copying (Join-Path $assets "COPYING") -Force
+          Copy-Item $sourceArchive (Join-Path $assets "smartmontools-$version.tar.gz") -Force
+
+          & (Join-Path $assets "smartctl.exe") --version
+          if ($LASTEXITCODE -ne 0) { throw "Bundled smartctl.exe failed its version check." }
+          Write-Host "PASS: smartctl.exe, drive database, GPL license and matching source archive prepared."
       - name: Publish self-contained single-file app
         run: dotnet publish WindowsToolkit/WindowsToolkit.csproj -c Release -r win-x64 --self-contained true -p:Version=0.1.${{ github.run_number }}.0 -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
       - name: Smoke test Windows Toolkit startup and first render
@@ -62,6 +100,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v0.1.${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
           name: Windows Toolkit v0.1.${{ github.run_number }}
           generate_release_notes: true
           files: publish/WindowsToolkit.exe

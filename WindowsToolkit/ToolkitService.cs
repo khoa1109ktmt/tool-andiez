@@ -457,6 +457,121 @@ public sealed class ToolkitService
         return output + (string.IsNullOrWhiteSpace(error) ? "" : Environment.NewLine + error);
     }
 
+    private sealed record SmartctlReading(bool Available, double? EnduranceUsedPercent, bool? SmartPassed, string Model, string Temperature, string PowerOnHours, string Message);
+
+    private static string EnsureSmartctlAssets()
+    {
+        const string folderName = "smartmontools-7.5";
+        var folder = Path.Combine(DataDir, folderName);
+        Directory.CreateDirectory(folder);
+        CopyEmbeddedSmartctlAsset("WindowsToolkit.Assets.smartctl.exe", Path.Combine(folder, "smartctl.exe"));
+        CopyEmbeddedSmartctlAsset("WindowsToolkit.Assets.drivedb.h", Path.Combine(folder, "drivedb.h"));
+        CopyEmbeddedSmartctlAsset("WindowsToolkit.Assets.COPYING", Path.Combine(folder, "COPYING"));
+        CopyEmbeddedSmartctlAsset("WindowsToolkit.Assets.smartmontools-7.5.tar.gz", Path.Combine(folder, "smartmontools-7.5.tar.gz"));
+        return folder;
+    }
+
+    private static void CopyEmbeddedSmartctlAsset(string resourceName, string destination)
+    {
+        if (File.Exists(destination) && new FileInfo(destination).Length > 0) return;
+        using var source = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream(resourceName)
+            ?? throw new FileNotFoundException($"Embedded SMART component is missing: {resourceName}");
+        using var target = File.Create(destination);
+        source.CopyTo(target);
+    }
+
+    private static bool TryReadJsonNumber(JsonElement element, out double value)
+    {
+        if (element.ValueKind == JsonValueKind.Number && element.TryGetDouble(out value)) return true;
+        if (element.ValueKind == JsonValueKind.String &&
+            double.TryParse(element.GetString(), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out value)) return true;
+        value = 0;
+        return false;
+    }
+
+    private static double? ReadSmartctlNumber(JsonElement root, string objectName, string propertyName)
+    {
+        if (root.TryGetProperty(objectName, out var parent) &&
+            parent.ValueKind == JsonValueKind.Object &&
+            parent.TryGetProperty(propertyName, out var value) &&
+            TryReadJsonNumber(value, out var number))
+            return number;
+        return null;
+    }
+
+    private static SmartctlReading ReadSmartctlDisk(int diskNumber)
+    {
+        try
+        {
+            var folder = EnsureSmartctlAssets();
+            var executable = Path.Combine(folder, "smartctl.exe");
+            var database = Path.Combine(folder, "drivedb.h");
+            var psi = new ProcessStartInfo(executable)
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8
+            };
+            psi.ArgumentList.Add("-j");
+            psi.ArgumentList.Add("-a");
+            psi.ArgumentList.Add("-B");
+            psi.ArgumentList.Add(database);
+            psi.ArgumentList.Add($"/dev/pd{diskNumber}");
+            using var process = Process.Start(psi) ?? throw new InvalidOperationException("Could not start smartctl.");
+            var outputTask = process.StandardOutput.ReadToEndAsync();
+            var errorTask = process.StandardError.ReadToEndAsync();
+            if (!process.WaitForExit(15000))
+            {
+                process.Kill(true);
+                throw new TimeoutException("smartctl query timed out.");
+            }
+            var output = outputTask.GetAwaiter().GetResult();
+            var error = errorTask.GetAwaiter().GetResult();
+            if (string.IsNullOrWhiteSpace(output))
+                return new(false, null, null, "", "", "", string.IsNullOrWhiteSpace(error) ? "No SMART JSON was returned." : error.Trim());
+
+            using var document = JsonDocument.Parse(output);
+            var root = document.RootElement;
+            double? enduranceUsed = ReadSmartctlNumber(root, "endurance_used", "current_percent");
+            if (!enduranceUsed.HasValue)
+                enduranceUsed = ReadSmartctlNumber(root, "nvme_smart_health_information_log", "percentage_used");
+
+            bool? smartPassed = null;
+            if (root.TryGetProperty("smart_status", out var smartStatus) &&
+                smartStatus.ValueKind == JsonValueKind.Object &&
+                smartStatus.TryGetProperty("passed", out var passed) &&
+                (passed.ValueKind == JsonValueKind.True || passed.ValueKind == JsonValueKind.False))
+                smartPassed = passed.GetBoolean();
+
+            var model = root.TryGetProperty("model_name", out var modelValue) ? modelValue.ToString() : "";
+            var temperature = ReadSmartctlNumber(root, "temperature", "current") is double temp ? $"{temp:0.#} °C" : "Not reported";
+            var hours = ReadSmartctlNumber(root, "power_on_time", "hours") is double powerHours ? $"{powerHours:N0} h" : "Not reported";
+            var validEndurance = enduranceUsed.HasValue && double.IsFinite(enduranceUsed.Value) && enduranceUsed.Value >= 0 && enduranceUsed.Value <= 10000;
+            var message = validEndurance ? "SMART endurance data available." :
+                (string.IsNullOrWhiteSpace(error) ? "This drive/controller did not expose a normalized endurance percentage." : error.Trim());
+            return new(true, validEndurance ? enduranceUsed : null, smartPassed, model, temperature, hours, message);
+        }
+        catch (Exception ex)
+        {
+            Log($"smartctl disk {diskNumber} query failed: {ex.Message}");
+            return new(false, null, null, "", "", "", ex.Message);
+        }
+    }
+
+    private static double? ReadWindowsWear(int diskNumber)
+    {
+        try
+        {
+            var raw = RunPowerShell($"$ErrorActionPreference='Stop'; $pd=Get-PhysicalDisk | Where-Object {{ $_.DeviceId -eq [string]{diskNumber} }} | Select-Object -First 1; if($null -eq $pd){{''}}else{{$r=$null; try{{$r=$pd | Get-StorageReliabilityCounter -ErrorAction Stop}}catch{{}}; if($null -ne $r -and $null -ne $r.Wear -and [double]$r.Wear -gt 0 -and [double]$r.Wear -le 100){{[string]([double]$r.Wear)}}else{{''}}}}", 15000).Trim();
+            return double.TryParse(raw, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var wear) ? wear : null;
+        }
+        catch { return null; }
+    }
+
     public (bool HealthAvailable, double Health, string ValueText, string Detail, string Label) GetDashboardDiskSnapshot()
     {
         var root = Path.GetPathRoot(Environment.SystemDirectory) ?? Path.DirectorySeparatorChar.ToString();
@@ -466,67 +581,83 @@ public sealed class ToolkitService
         var detail = $"{drive.Name} Free {freeGb:0.0}/{totalGb:0.0} GB";
         try
         {
-            const string query = "$ErrorActionPreference='Stop'; $letter=$env:SystemDrive.TrimEnd(':'); $p=Get-Partition -DriveLetter $letter -ErrorAction Stop | Select-Object -First 1; $d=Get-Disk -Number $p.DiskNumber -ErrorAction Stop; $pd=Get-PhysicalDisk | Where-Object { $_.DeviceId -eq [string]$d.Number } | Select-Object -First 1; if($null -eq $pd){$pd=Get-PhysicalDisk | Where-Object { $_.FriendlyName -eq $d.FriendlyName } | Select-Object -First 1}; if($null -eq $pd){'UNKNOWN||'}else{$r=$null; try{$r=$pd | Get-StorageReliabilityCounter -ErrorAction Stop}catch{}; $wear=if($null -ne $r -and $null -ne $r.Wear -and [double]$r.Wear -ge 0 -and [double]$r.Wear -le 100){[string]([double]$r.Wear)}else{''}; '{0}|{1}|{2}' -f $pd.MediaType,$pd.HealthStatus,$wear}";
+            const string query = "$ErrorActionPreference='Stop'; $letter=$env:SystemDrive.TrimEnd(':'); $p=Get-Partition -DriveLetter $letter -ErrorAction Stop | Select-Object -First 1; $d=Get-Disk -Number $p.DiskNumber -ErrorAction Stop; $media=[string]$d.MediaType; if([string]::IsNullOrWhiteSpace($media) -or $media -eq 'Unspecified'){$pd=Get-PhysicalDisk | Where-Object { $_.DeviceId -eq [string]$d.Number } | Select-Object -First 1; if($null -ne $pd){$media=[string]$pd.MediaType}}; '{0}|{1}|{2}' -f $d.Number,$media,$d.HealthStatus";
             var raw = RunPowerShell(query).Trim();
             var parts = raw.Split('|');
-            var media = parts.Length > 0 ? parts[0].Trim() : "UNKNOWN";
+            if (parts.Length < 3 || !int.TryParse(parts[0].Trim(), out var diskNumber))
+                return (false, double.NaN, "N/A", detail, "DISK");
+
+            var media = parts[1].Trim();
             var label = media.Equals("SSD", StringComparison.OrdinalIgnoreCase) ? "SSD" : "DISK";
-            if (parts.Length >= 3 && double.TryParse(parts[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var wear) && wear > 0 && wear <= 100)
+            var smart = ReadSmartctlDisk(diskNumber);
+            if (smart.EnduranceUsedPercent is double used)
             {
-                var health = 100d - wear;
-                return (true, health, $"{health:0}%", detail, label);
+                var health = Math.Clamp(100d - used, 0d, 100d);
+                var modelText = string.IsNullOrWhiteSpace(smart.Model) ? "" : $" • {smart.Model}";
+                return (true, health, $"{health:0}%", detail + modelText, label);
+            }
+
+            // Windows Wear is a secondary source only when it reports a non-zero value.
+            var windowsWear = ReadWindowsWear(diskNumber);
+            if (windowsWear is double fallbackWear)
+            {
+                var health = 100d - fallbackWear;
+                return (true, health, $"{health:0}%", detail + " • Windows Wear fallback", label);
             }
             return (false, double.NaN, "N/A", detail, label);
         }
-        catch { return (false, double.NaN, "N/A", detail, "DISK"); }
+        catch (Exception ex)
+        {
+            Log("Dashboard SMART health query failed: " + ex.Message);
+            return (false, double.NaN, "N/A", detail, "DISK");
+        }
     }
 
     public string GetDiskHealthReport()
     {
         var report = new StringBuilder($"DISK HEALTH MONITOR • {DateTime.Now:yyyy-MM-dd HH:mm:ss}\r\n");
-        report.AppendLine("SMART / STORAGE RELIABILITY");
-        report.AppendLine("A health estimate is shown only when Windows exposes a non-zero Wear value (percentage of endurance consumed). It is calculated as 100 - Wear. A reported Wear value of 0 is treated as unavailable because some storage drivers return 0 as an unsupported/default placeholder; this avoids displaying a misleading 100%. A genuinely new drive may therefore show N/A until a trustworthy SMART source is available.");
-        report.AppendLine("If the controller, driver or USB/RAID bridge does not expose this value, the percentage is marked unavailable; it is never guessed.\r\n");
+        report.AppendLine("SMART DATA SOURCE: smartmontools 7.5 (smartctl) with its bundled drive database.");
+        report.AppendLine("Health percentage = 100 - SMART endurance_used.current_percent. NVMe Percentage Used is used when the normalized field is not present. NVMe usage may exceed 100%; remaining health is clamped to 0%.");
+        report.AppendLine("For SATA, the percentage is shown only when smartmontools recognizes a model-specific endurance attribute and normalizes it. No generic SMART attribute is guessed.");
+        report.AppendLine("Windows Storage Reliability Wear is used only as a secondary fallback when it reports a non-zero value. A missing/unsupported value remains N/A.\r\n");
 
-        var found = false;
         try
         {
-            var raw = RunPowerShell("$ErrorActionPreference='Stop'; Get-PhysicalDisk | ForEach-Object { $d=$_; $r=$null; try { $r=$d | Get-StorageReliabilityCounter -ErrorAction Stop } catch {}; $wear=if($null -ne $r -and $null -ne $r.Wear -and [double]$r.Wear -ge 0 -and [double]$r.Wear -le 100){[math]::Round([double]$r.Wear,1)}else{$null}; $temp=if($null -ne $r){$r.Temperature}else{$null}; $hours=if($null -ne $r){$r.PowerOnHours}else{$null}; $readErr=if($null -ne $r){$r.ReadErrorsTotal}else{$null}; $writeErr=if($null -ne $r){$r.WriteErrorsTotal}else{$null}; $uncRead=if($null -ne $r){$r.ReadErrorsUncorrected}else{$null}; $uncWrite=if($null -ne $r){$r.WriteErrorsUncorrected}else{$null}; '{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}|{9}|{10}|{11}' -f $d.FriendlyName,$d.MediaType,$d.HealthStatus,($d.OperationalStatus -join ','),[math]::Round($d.Size/1GB,1),$wear,$temp,$hours,$readErr,$writeErr,$uncRead,$uncWrite }");
+            var raw = RunPowerShell("Get-CimInstance Win32_DiskDrive | ForEach-Object { '{0}|{1}|{2}|{3:N1}' -f $_.Index,$_.Model,$_.Status,($_.Size/1GB) }");
+            var found = false;
             foreach (var line in raw.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries))
             {
                 var parts = line.Split('|');
-                if (parts.Length < 12) continue;
+                if (parts.Length < 4 || !int.TryParse(parts[0].Trim(), out var diskNumber)) continue;
                 found = true;
+                var smart = ReadSmartctlDisk(diskNumber);
                 report.AppendLine("------------------------------------------------------------");
-                report.AppendLine($"DRIVE: {parts[0]}");
-                report.AppendLine($"MEDIA: {parts[1]}   |   CAPACITY: {parts[4]} GB");
-                report.AppendLine($"WINDOWS HEALTH: {parts[2]}   |   STATUS: {parts[3]}");
-                if (double.TryParse(parts[5], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var wear) && wear > 0 && wear <= 100)
-                    report.AppendLine($"HEALTH ESTIMATE: {100d - wear:0.#}% remaining  (wear used: {wear:0.#}%)");
+                report.AppendLine($"PHYSICAL DISK: {diskNumber} • {parts[1].Trim()}");
+                report.AppendLine($"WINDOWS STATUS: {parts[2].Trim()} • CAPACITY: {parts[3].Trim()} GB");
+                if (smart.EnduranceUsedPercent is double used)
+                {
+                    var health = Math.Clamp(100d - used, 0d, 100d);
+                    report.AppendLine($"HEALTH REMAINING: {health:0.#}%  (SMART endurance used: {used:0.#}%)");
+                }
                 else
-                    report.AppendLine("HEALTH PERCENTAGE: Not available from this drive/controller (no reliable Wear value).");
-                report.AppendLine($"TEMPERATURE: {(string.IsNullOrWhiteSpace(parts[6]) ? "Not reported" : parts[6] + " °C")}");
-                report.AppendLine($"POWER-ON HOURS: {(string.IsNullOrWhiteSpace(parts[7]) ? "Not reported" : parts[7])}");
-                report.AppendLine($"TOTAL READ ERRORS: {(string.IsNullOrWhiteSpace(parts[8]) ? "Not reported" : parts[8])}");
-                report.AppendLine($"TOTAL WRITE ERRORS: {(string.IsNullOrWhiteSpace(parts[9]) ? "Not reported" : parts[9])}");
-                report.AppendLine($"UNCORRECTED READ ERRORS: {(string.IsNullOrWhiteSpace(parts[10]) ? "Not reported" : parts[10])}");
-                report.AppendLine($"UNCORRECTED WRITE ERRORS: {(string.IsNullOrWhiteSpace(parts[11]) ? "Not reported" : parts[11])}\r\n");
+                {
+                    var fallbackWear = ReadWindowsWear(diskNumber);
+                    if (fallbackWear is double wear)
+                        report.AppendLine($"HEALTH ESTIMATE: {100d - wear:0.#}% remaining (Windows Wear fallback: {wear:0.#}% used)");
+                    else
+                        report.AppendLine("HEALTH PERCENTAGE: N/A — no normalized SMART endurance value is available for this drive/controller.");
+                }
+                report.AppendLine($"SMART STATUS: {(smart.SmartPassed.HasValue ? (smart.SmartPassed.Value ? "PASSED" : "FAILED") : "Not reported")}");
+                report.AppendLine($"MODEL: {(string.IsNullOrWhiteSpace(smart.Model) ? parts[1].Trim() : smart.Model)}");
+                report.AppendLine($"TEMPERATURE: {smart.Temperature}");
+                report.AppendLine($"POWER-ON TIME: {smart.PowerOnHours}");
+                report.AppendLine($"SMART QUERY: {(smart.Available ? smart.Message : "Unavailable — " + smart.Message)}\r\n");
             }
+            if (!found) report.AppendLine("Windows did not return any physical disk entries.");
         }
         catch (Exception ex)
         {
-            report.AppendLine("SMART / reliability data query unavailable: " + ex.Message);
-        }
-
-        if (!found)
-        {
-            report.AppendLine("Windows Storage Management did not return physical-disk reliability data.");
-            report.AppendLine("Basic disk status (not a SMART health percentage):");
-            try
-            {
-                report.AppendLine(RunPowerShell("Get-CimInstance Win32_DiskDrive | ForEach-Object { '{0}|{1}|{2}|{3:N1} GB' -f $_.Model,$_.Status,$_.MediaType,($_.Size/1GB) }"));
-            }
-            catch (Exception ex) { report.AppendLine("Fallback query failed: " + ex.Message); }
+            report.AppendLine("Physical disk scan failed: " + ex.Message);
         }
 
         report.AppendLine("\r\nVOLUME CAPACITY");
@@ -541,11 +672,16 @@ public sealed class ToolkitService
             catch { }
         }
 
-        report.AppendLine("\r\nIMPORTANT: Wear is a device-reported endurance value and is not available on every HDD, SSD, NVMe, RAID or USB enclosure. Windows HealthStatus alone is not converted into a percentage. Back up important data promptly if Windows reports Warning/Unhealthy, or if SMART reports uncorrected errors.");
+        var smartctlFolder = Path.Combine(DataDir, "smartmontools-7.5");
+        report.AppendLine("\r\nTHIRD-PARTY COMPONENT");
+        report.AppendLine("smartmontools 7.5 • GNU GPL v2. License and corresponding source archive are extracted beside smartctl.exe at:");
+        report.AppendLine(smartctlFolder);
+        report.AppendLine("The bundled source archive and COPYING file are provided for license compliance.");
+        report.AppendLine("\r\nIMPORTANT: SMART data availability depends on the disk firmware, storage controller and driver. RAID/USB bridges may block pass-through. Windows SMART overall status is not converted into a percentage. Back up important data promptly if SMART reports FAILED or media errors.");
         EnsureData();
         var file = Path.Combine(DataDir, $"DiskHealth_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
         File.WriteAllText(file, report.ToString());
-        Log("Detailed disk health and reliability report generated.");
+        Log("Detailed SMART disk health report generated using smartmontools.");
         report.AppendLine($"\r\nReport saved to: {file}");
         return report.ToString();
     }

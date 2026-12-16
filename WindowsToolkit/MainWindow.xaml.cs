@@ -154,19 +154,19 @@ public partial class MainWindow : Window
     private static object CreateActionButtonContent(string label)
     {
         var normalized = label.ToLowerInvariant();
-        var glyph = normalized.Contains("dọn") || normalized.Contains("cache") ? "\\uE74D"
-            : normalized.Contains("mạng") || normalized.Contains("network") ? "\\uE774"
-            : normalized.Contains("driver") || normalized.Contains("trình điều khiển") ? "\\uE7F4"
-            : normalized.Contains("cập nhật") || normalized.Contains("update") ? "\\uE777"
-            : normalized.Contains("dịch vụ") ? "\\uE713"
-            : normalized.Contains("khôi phục") || normalized.Contains("restore") ? "\\uE72C"
-            : normalized.Contains("bản quyền") || normalized.Contains("bảo mật") || normalized.Contains("license") ? "\\uE72E"
-            : normalized.Contains("cpu") || normalized.Contains("gpu") || normalized.Contains("ram") ? "\\uE9D9"
-            : normalized.Contains("ổ đĩa") || normalized.Contains("disk") || normalized.Contains("ssd") ? "\\uEDA2"
-            : normalized.Contains("sửa lỗi") || normalized.Contains("repair") ? "\\uE90F"
-            : normalized.Contains("báo cáo") || normalized.Contains("report") ? "\\uE9D2"
-            : normalized.Contains("quét") || normalized.Contains("scan") || normalized.Contains("kiểm tra") || normalized.Contains("check") ? "\\uE11A"
-            : "\\uE8A5";
+        var glyph = normalized.Contains("dọn") || normalized.Contains("cache") ? "\uE74D"
+            : normalized.Contains("mạng") || normalized.Contains("network") ? "\uE774"
+            : normalized.Contains("driver") || normalized.Contains("trình điều khiển") ? "\uE7F4"
+            : normalized.Contains("cập nhật") || normalized.Contains("update") ? "\uE777"
+            : normalized.Contains("dịch vụ") ? "\uE713"
+            : normalized.Contains("khôi phục") || normalized.Contains("restore") ? "\uE72C"
+            : normalized.Contains("bản quyền") || normalized.Contains("bảo mật") || normalized.Contains("license") ? "\uE72E"
+            : normalized.Contains("cpu") || normalized.Contains("gpu") || normalized.Contains("ram") ? "\uE9D9"
+            : normalized.Contains("ổ đĩa") || normalized.Contains("disk") || normalized.Contains("ssd") ? "\uEDA2"
+            : normalized.Contains("sửa lỗi") || normalized.Contains("repair") ? "\uE90F"
+            : normalized.Contains("báo cáo") || normalized.Contains("report") ? "\uE9D2"
+            : normalized.Contains("quét") || normalized.Contains("scan") || normalized.Contains("kiểm tra") || normalized.Contains("check") ? "\uE11A"
+            : "\uE8A5";
 
         var content = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         content.Children.Add(new TextBlock

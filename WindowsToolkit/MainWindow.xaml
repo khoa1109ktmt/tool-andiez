@@ -126,12 +126,12 @@
                                     <BeginStoryboard HandoffBehavior="SnapshotAndReplace">
                                         <Storyboard>
                                             <DoubleAnimation Storyboard.TargetName="NavPressScale"
-                                                             Storyboard.TargetProperty="ScaleX" To="0.985"
+                                                             Storyboard.TargetProperty="ScaleX" To="0.97"
                                                              Duration="0:0:0.09">
                                                 <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
                                             </DoubleAnimation>
                                             <DoubleAnimation Storyboard.TargetName="NavPressScale"
-                                                             Storyboard.TargetProperty="ScaleY" To="0.985"
+                                                             Storyboard.TargetProperty="ScaleY" To="0.97"
                                                              Duration="0:0:0.09">
                                                 <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
                                             </DoubleAnimation>
@@ -298,7 +298,8 @@
                 </Grid>
             </Border>
 
-            <Border Grid.Column="1" Background="{StaticResource ContentGradient}" BorderBrush="#334155" BorderThickness="1" CornerRadius="14" Padding="22">
+            <Border x:Name="ContentCard" Grid.Column="1" Background="{StaticResource ContentGradient}" BorderBrush="#334155" BorderThickness="1" CornerRadius="14" Padding="22" Opacity="1" RenderTransformOrigin="0.5,0.5">
+                <Border.RenderTransform><TranslateTransform x:Name="PageTransitionOffset" Y="0"/></Border.RenderTransform>
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>

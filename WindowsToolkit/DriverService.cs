@@ -120,6 +120,51 @@ $result | ConvertTo-Json -Depth 5 -Compress
         return report.ToString();
     }
 
+    public string CreateMissingDriverReport(IProgress<string>? progress = null)
+    {
+        progress?.Report("30|Identifying devices with no installed driver (Code 28)...");
+        var json = RunPowerShell(InventoryScript);
+        var inventory = JsonSerializer.Deserialize<Inventory>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+            ?? throw new InvalidOperationException("Windows returned an empty hardware inventory.");
+
+        // Code 28 is the Plug and Play status specifically meaning that drivers are not installed.
+        var missing = (inventory.ProblemDevices ?? [])
+            .Where(device => device.ConfigManagerErrorCode == 28)
+            .OrderBy(device => device.Name)
+            .ToList();
+
+        var report = new StringBuilder();
+        report.AppendLine("MISSING DRIVERS");
+        report.AppendLine(new string('-', 48));
+        report.AppendLine($"PC: {Clean(inventory.Manufacturer)} {Clean(inventory.Model)}");
+        report.AppendLine($"Windows: {Clean(inventory.Windows)} ({Clean(inventory.Architecture)})");
+        report.AppendLine();
+        if (missing.Count == 0)
+        {
+            report.AppendLine("No missing drivers were detected.");
+            report.AppendLine("Only devices with Windows Plug and Play error code 28 are listed here.");
+        }
+        else
+        {
+            report.AppendLine($"Found {missing.Count} device(s) without an installed driver:");
+            report.AppendLine();
+            foreach (var device in missing)
+                report.AppendLine($"• {Clean(device.Name)}");
+        }
+        report.AppendLine();
+        report.AppendLine("Download drivers only from the PC manufacturer's official support page or Windows Optional Updates.");
+        report.AppendLine("The serial number is not displayed or uploaded.");
+        progress?.Report("90|Preparing missing-driver results...");
+        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "WindowsToolkit");
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, $"MissingDrivers_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
+        File.WriteAllText(path, report.ToString());
+        report.AppendLine();
+        report.AppendLine($"Report saved to: {path}");
+        progress?.Report("100|Missing-driver scan completed.");
+        return report.ToString();
+    }
+
     public string GetManufacturerSupportUrl()
     {
         var identity = RunPowerShell("$c=Get-CimInstance Win32_ComputerSystem; [pscustomobject]@{Manufacturer=$c.Manufacturer;Model=$c.Model}|ConvertTo-Json -Compress");

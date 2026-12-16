@@ -249,6 +249,180 @@ public sealed class ToolkitService
         Run("reg.exe", $"export \"{key}\" \"{file}\" /y"); Log($"Registry backup created: {file}");
     }
 
+
+    public sealed record CrackLicenseKeyCandidate(string ProductName, string LicenseDescription, string LicenseStatus, string LastFive, string SourceScript, string Evidence, bool IsWindows);
+    public sealed record CrackLicenseKeyReview(List<CrackLicenseKeyCandidate> Candidates, string EvidenceSummary);
+
+    private static readonly string[] CrackToolIndicators = ["kmspico", "kmsauto", "autokms", "aact", "re-loader", "reloader", "ohook"];
+
+    private List<string> FindKnownCrackToolIndicators()
+    {
+        var hits = new List<string>();
+        try
+        {
+            foreach (var process in Process.GetProcesses())
+            {
+                try
+                {
+                    if (CrackToolIndicators.Any(term => process.ProcessName.Contains(term, StringComparison.OrdinalIgnoreCase)))
+                        hits.Add("Process: " + process.ProcessName);
+                }
+                catch { }
+                finally { process.Dispose(); }
+            }
+        }
+        catch { }
+
+        try
+        {
+            var services = RunPowerShell("Get-CimInstance Win32_Service | ForEach-Object { '{0}|{1}|{2}' -f $_.Name,$_.DisplayName,$_.PathName }");
+            foreach (var line in services.Split(new[] { "\\r\\n", "\\n" }, StringSplitOptions.RemoveEmptyEntries))
+                if (CrackToolIndicators.Any(term => line.Contains(term, StringComparison.OrdinalIgnoreCase)))
+                    hits.Add("Service: " + line);
+        }
+        catch { }
+
+        try
+        {
+            var tasks = RunPowerShell("Get-ScheduledTask | ForEach-Object { '{0}|{1}|{2}' -f $_.TaskName,$_.TaskPath,($_.Actions | Out-String) }");
+            foreach (var line in tasks.Split(new[] { "\\r\\n", "\\n" }, StringSplitOptions.RemoveEmptyEntries))
+                if (CrackToolIndicators.Any(term => line.Contains(term, StringComparison.OrdinalIgnoreCase)))
+                    hits.Add("Scheduled task: " + line);
+        }
+        catch { }
+
+        return hits.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private static string[] FindOfficeLicenseScripts() =>
+    [
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Microsoft Office", "root", "Office16", "OSPP.VBS"),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Microsoft Office", "Office16", "OSPP.VBS"),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Microsoft Office", "Office15", "OSPP.VBS"),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft Office", "root", "Office16", "OSPP.VBS"),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft Office", "Office16", "OSPP.VBS"),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft Office", "Office15", "OSPP.VBS")
+    ].Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+
+    private static string RunOfficeLicenseCommand(string script, string argument, out int exitCode)
+    {
+        var psi = new ProcessStartInfo("cscript.exe")
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        psi.ArgumentList.Add("//nologo");
+        psi.ArgumentList.Add(script);
+        psi.ArgumentList.Add(argument);
+        using var process = Process.Start(psi) ?? throw new InvalidOperationException("Could not start the Office licensing script.");
+        var stdout = process.StandardOutput.ReadToEndAsync();
+        var stderr = process.StandardError.ReadToEndAsync();
+        if (!process.WaitForExit(60000))
+        {
+            process.Kill(true);
+            throw new TimeoutException("Office licensing command timed out.");
+        }
+        exitCode = process.ExitCode;
+        return stdout.GetAwaiter().GetResult() + Environment.NewLine + stderr.GetAwaiter().GetResult();
+    }
+
+    public CrackLicenseKeyReview GetCrackKeyRemovalReview()
+    {
+        var evidence = FindKnownCrackToolIndicators();
+        var candidates = new List<CrackLicenseKeyCandidate>();
+        var evidenceSummary = evidence.Count == 0
+            ? "Không phát hiện process/service/task có tên trùng công cụ crack đã biết."
+            : string.Join(Environment.NewLine, evidence);
+
+        // Office: only propose a key when its own OSPP status is invalid AND a separate known crack-tool indicator exists.
+        if (evidence.Count > 0)
+        {
+            foreach (var script in FindOfficeLicenseScripts())
+            {
+                var output = RunOfficeLicenseCommand(script, "/dstatusall", out _);
+                string product = "", description = "", status = "", lastFive = "";
+                void AddCurrent()
+                {
+                    if (string.IsNullOrWhiteSpace(lastFive)) return;
+                    var invalid = Regex.IsMatch(status, @"NOTIFICATIONS|UNLICENSED|NON[- ]?GENUINE", RegexOptions.IgnoreCase);
+                    if (invalid)
+                        candidates.Add(new CrackLicenseKeyCandidate(product, description, status, lastFive, script, evidenceSummary, false));
+                }
+
+                foreach (var raw in output.Split(new[] { "\\r\\n", "\\n" }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var line = raw.Trim();
+                    if (line.StartsWith("LICENSE NAME:", StringComparison.OrdinalIgnoreCase))
+                    {
+                        AddCurrent();
+                        product = line["LICENSE NAME:".Length..].Trim();
+                        description = ""; status = ""; lastFive = "";
+                    }
+                    else if (line.StartsWith("LICENSE DESCRIPTION:", StringComparison.OrdinalIgnoreCase))
+                        description = line["LICENSE DESCRIPTION:".Length..].Trim();
+                    else if (line.StartsWith("LICENSE STATUS:", StringComparison.OrdinalIgnoreCase))
+                        status = line["LICENSE STATUS:".Length..].Trim();
+                    else if (line.StartsWith("Last 5 characters of installed product key:", StringComparison.OrdinalIgnoreCase))
+                        lastFive = line[(line.IndexOf(':') + 1)..].Trim();
+                }
+                AddCurrent();
+            }
+
+            // Windows: only propose the currently installed key when Windows reports a non-genuine/notification state.
+            var windows = RunPowerShell("$ErrorActionPreference='Stop'; Get-CimInstance SoftwareLicensingProduct | Where-Object { $_.ApplicationId -eq '55c92734-d682-4d71-983e-d6ec3f16059f' -and $_.PartialProductKey -and $_.LicenseStatus -in @(0,4,5) } | ForEach-Object { '{0}|{1}|{2}|{3}' -f $_.Name,$_.Description,$_.LicenseStatus,$_.PartialProductKey }");
+            foreach (var line in windows.Split(new[] { "\\r\\n", "\\n" }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var parts = line.Split('|');
+                if (parts.Length < 4) continue;
+                var status = parts[2] switch { "0" => "Unlicensed", "4" => "Non-genuine grace period", "5" => "Notification state", _ => parts[2] };
+                candidates.Add(new CrackLicenseKeyCandidate(parts[0], parts[1], status, parts[3], Path.Combine(Environment.SystemDirectory, "slmgr.vbs"), evidenceSummary, true));
+            }
+        }
+
+        return new CrackLicenseKeyReview(candidates, evidenceSummary);
+    }
+
+    public string RemoveCrackLicenseKey(CrackLicenseKeyCandidate candidate)
+    {
+        RequireAdmin();
+        if (candidate.LastFive.Length != 5 || candidate.LastFive.Any(ch => !char.IsLetterOrDigit(ch)))
+            throw new InvalidOperationException("The partial product key is invalid; no change was made.");
+
+        var currentEvidence = FindKnownCrackToolIndicators();
+        if (currentEvidence.Count == 0)
+            throw new InvalidOperationException("Known crack-tool indicators are no longer present. Re-scan before removal; no change was made.");
+
+        if (candidate.IsWindows)
+        {
+            var query = RunPowerShell("$ErrorActionPreference='Stop'; Get-CimInstance SoftwareLicensingProduct | Where-Object { $_.ApplicationId -eq '55c92734-d682-4d71-983e-d6ec3f16059f' -and $_.PartialProductKey } | ForEach-Object { '{0}|{1}|{2}|{3}' -f $_.Name,$_.Description,$_.LicenseStatus,$_.PartialProductKey }");
+            var stillMatches = query.Split(new[] { "\\r\\n", "\\n" }, StringSplitOptions.RemoveEmptyEntries)
+                .Any(line => { var p = line.Split('|'); return p.Length >= 4 && p[3].Equals(candidate.LastFive, StringComparison.OrdinalIgnoreCase) && p[2] is "0" or "4" or "5"; });
+            if (!stillMatches) throw new InvalidOperationException("Windows license state or partial key changed since review. Re-scan; no change was made.");
+
+            var script = Path.Combine(Environment.SystemDirectory, "slmgr.vbs");
+            var output = RunOfficeLicenseCommand(script, "/upk", out var exitCode);
+            Log($"Windows product key uninstall requested for partial key *****-{candidate.LastFive}; exit {exitCode}.");
+            if (exitCode != 0) throw new InvalidOperationException(output);
+            return "Windows product key uninstall command completed. Reboot or recheck activation status to confirm.";
+        }
+
+        if (!File.Exists(candidate.SourceScript) || !FindOfficeLicenseScripts().Contains(candidate.SourceScript, StringComparer.OrdinalIgnoreCase))
+            throw new InvalidOperationException("The Office licensing script changed or is no longer present. Re-scan; no change was made.");
+
+        var current = RunOfficeLicenseCommand(candidate.SourceScript, "/dstatusall", out _);
+        var hasKey = Regex.IsMatch(current, @"Last 5 characters of installed product key:\\s*" + Regex.Escape(candidate.LastFive), RegexOptions.IgnoreCase);
+        var stillInvalid = Regex.IsMatch(current, @"LICENSE STATUS:.*(NOTIFICATIONS|UNLICENSED|NON[- ]?GENUINE)", RegexOptions.IgnoreCase);
+        if (!hasKey || !stillInvalid)
+            throw new InvalidOperationException("Office key/status no longer matches the reviewed candidate. Re-scan; no change was made.");
+
+        var result = RunOfficeLicenseCommand(candidate.SourceScript, "/unpkey:" + candidate.LastFive, out var officeExitCode);
+        Log($"Office product key uninstall requested for partial key *****-{candidate.LastFive}; exit {officeExitCode}.");
+        if (officeExitCode != 0) throw new InvalidOperationException(result);
+        return result + Environment.NewLine + "Office key removal command completed. Re-run License & Security Check to verify.";
+    }
+
     public string GetLicenseSecurityReport(IProgress<string>? progress = null)
     {
         var report = new StringBuilder($"WINDOWS & OFFICE LICENSE AUDIT • {DateTime.Now:yyyy-MM-dd HH:mm:ss}\r\n");

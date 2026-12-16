@@ -10,39 +10,50 @@ using Microsoft.Win32;
 using System.Text.RegularExpressions;
 using System.Globalization;
 using System.Windows.Threading;
+using System.Windows.Media.Animation;
 
 namespace WindowsToolkit;
 
 public partial class MainWindow : Window
 {
+    private readonly AuthService _auth;
     private readonly ToolkitService _tools = new();
     private readonly UpdateService _updater = new();
     private readonly DispatcherTimer _metricsTimer = new() { Interval = TimeSpan.FromSeconds(3) };
     private bool _metricsRefreshing;
+    private List<ToolkitService.CrackLicenseKeyCandidate> _pendingCrackCandidates = new();
     private DateTime _lastDiskSnapshotAt = DateTime.MinValue;
     private (bool HealthAvailable, double Health, string ValueText, string Detail, string Label) _cachedDiskSnapshot = (false, double.NaN, "N/A", "Reading disk...", "SSD");
-    public MainWindow()
+
+    public MainWindow(AuthService auth, AuthService.AuthProfile profile)
     {
+        _auth = auth;
         InitializeComponent();
+        VersionText.Text = $"Version {Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.1.0"}";
         CreateDesktopShortcutIfMissing();
-        AdminLabel.Text = IsAdministrator() ? "Administrator mode" : "Standard mode";
-        var appVersion = Assembly.GetExecutingAssembly().GetName().Version;
-        VersionText.Text = $"Version {appVersion?.Major ?? 0}.{appVersion?.Minor ?? 0}.{appVersion?.Build ?? 0}";
+        AdminLabel.Text = profile.Email + " • " + profile.Role.ToUpperInvariant();
         try
         {
             ShowDashboard();
+            NavButton_PreviewMouseLeftButtonDown(DashboardNavButton, null!);
         }
         catch (Exception ex)
         {
-            // A telemetry or dashboard snapshot failure must not prevent the whole app opening.
             App.WriteLog("Dashboard initialization failed; safe mode enabled", ex);
-            SetPage("Dashboard & RAM", "Live system overview • RAM, CPU and NVIDIA GPU telemetry.", "Some startup metrics are unavailable. The app remains open; see the startup log for details.");
-            ShowOutput("Dashboard initialization warning. Windows Toolkit is running in safe mode.\\r\\n" + ex.Message);
+            SetPage("Tổng quan & RAM", "Theo dõi trực tiếp RAM, CPU, GPU NVIDIA và tình trạng ổ đĩa.", "Một số chỉ số có thể không khả dụng tùy phần cứng hoặc trình điều khiển. Ứng dụng vẫn hoạt động bình thường.");
+            ShowOutput("Dashboard initialization warning. Windows Toolkit is running in safe mode.\r\n" + ex.Message);
         }
         _metricsTimer.Tick += async (_, _) => await RefreshLiveMetricsAsync();
         Loaded += async (_, _) => { await RefreshLiveMetricsAsync(); _metricsTimer.Start(); await CheckUpdatesQuietlyAsync(); };
         ContentRendered += (_, _) => App.WriteLog("MainWindow content rendered successfully", null);
         Closed += (_, _) => _metricsTimer.Stop();
+    }
+
+    private async void Logout_Click(object sender, RoutedEventArgs e)
+    {
+        LogoutButton.IsEnabled = false;
+        await _auth.SignOutAsync();
+        Application.Current.Shutdown();
     }
 
     private static void CreateDesktopShortcutIfMissing()
@@ -51,16 +62,13 @@ public partial class MainWindow : Window
         {
             var exePath = Environment.ProcessPath;
             if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath)) return;
-
             var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
             var shortcutPath = Path.Combine(desktop, "Windows Toolkit.lnk");
             if (File.Exists(shortcutPath)) return;
-
             var shellType = Type.GetTypeFromProgID("WScript.Shell");
             if (shellType is null) return;
             object? shellObject = Activator.CreateInstance(shellType);
             if (shellObject is null) return;
-
             try
             {
                 dynamic shell = shellObject;
@@ -77,9 +85,35 @@ public partial class MainWindow : Window
                     System.Runtime.InteropServices.Marshal.FinalReleaseComObject(shellObject);
             }
         }
-        catch
+        catch { }
+    }
+
+    private void NavButton_PreviewMouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (sender is not Button selected) return;
+
+        // Keep exactly one menu highlighted so the current page is obvious.
+        foreach (var button in FindVisualChildren<Button>(this).Where(b => Equals(b.Style, FindResource("NavButton"))))
         {
-            // Shortcut creation is optional and must never prevent the toolkit from starting.
+            button.Tag = "Normal";
+            button.ClearValue(Control.BackgroundProperty);
+            button.ClearValue(Control.ForegroundProperty);
+            button.ClearValue(Control.BorderBrushProperty);
+        }
+
+        selected.Tag = "Active";
+        selected.Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(245, 158, 11));
+        selected.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(23, 32, 51));
+        selected.BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(253, 186, 116));
+    }
+
+    private static IEnumerable<T> FindVisualChildren<T>(DependencyObject parent) where T : DependencyObject
+    {
+        for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(parent, i);
+            if (child is T match) yield return match;
+            foreach (var descendant in FindVisualChildren<T>(child)) yield return descendant;
         }
     }
 
@@ -89,20 +123,35 @@ public partial class MainWindow : Window
     private void SetPage(string title, string description, string hint, bool grid = false)
     {
         PageTitle.Text = FormatMenuTitle(title); PageDescription.Text = description; ActionHint.Text = hint;
+
+        // Short, subtle page transition so navigation feels responsive without delaying the click.
+        ContentCard.BeginAnimation(UIElement.OpacityProperty, null);
+        ContentCard.RenderTransform.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, null);
+        ContentCard.Opacity = 0.72;
+        ((System.Windows.Media.TranslateTransform)ContentCard.RenderTransform).Y = 7;
+        ContentCard.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.72, 1.0, TimeSpan.FromMilliseconds(190))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        });
+        ContentCard.RenderTransform.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, new DoubleAnimation(7, 0, TimeSpan.FromMilliseconds(220))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        });
+
         DashboardMeters.Visibility = Visibility.Collapsed; MiniMetricsPanel.Visibility = Visibility.Visible;
-        ActionPanel.Children.Clear(); ProgressPanel.Visibility = Visibility.Collapsed; ProcessGrid.Visibility = grid ? Visibility.Visible : Visibility.Collapsed;
+        ActionPanel.Children.Clear(); ProgressPanel.Visibility = Visibility.Collapsed; CrackUninstallPanel.Visibility = Visibility.Collapsed; ProcessGrid.Visibility = grid ? Visibility.Visible : Visibility.Collapsed;
         OutputBox.Visibility = grid ? Visibility.Collapsed : Visibility.Visible; OutputBox.Clear();
     }
     private void AddAction(string label, Action action, bool warning = false)
     {
-        var b = new Button { Content = FormatMenuTitle(label), MinWidth = 175, Background = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#26364B")!, Foreground = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#F1F5F9")!, BorderBrush = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#3A506B")! };
+        var b = new Button { Content = FormatMenuTitle(label), MinWidth = 132, Padding = new Thickness(10, 7, 10, 7), FontSize = 11, Margin = new Thickness(0, 0, 6, 6), Background = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#26364B")!, Foreground = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#F1F5F9")!, BorderBrush = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#3A506B")! };
         b.Click += (_, _) => { try { action(); } catch (Exception ex) { ShowOutput("ERROR: " + ex.Message); } };
         ActionPanel.Children.Add(b);
     }
-    private void ShowOutput(string value) { OutputBox.Visibility = Visibility.Visible; ProcessGrid.Visibility = Visibility.Collapsed; OutputBox.Text = value; StatusText.Text = "Completed • " + DateTime.Now.ToString("HH:mm:ss"); }
+    private void ShowOutput(string value) { OutputBox.Visibility = Visibility.Visible; ProcessGrid.Visibility = Visibility.Collapsed; OutputBox.Text = value; StatusText.Text = "Hoàn tất • " + DateTime.Now.ToString("HH:mm:ss"); }
     private void AddAsyncAction(string label, Func<IProgress<string>, Task<string>> action, bool warning = false)
     {
-        var b = new Button { Content = FormatMenuTitle(label), MinWidth = 210, Background = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#26364B")!, Foreground = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#F1F5F9")!, BorderBrush = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#3A506B")! };
+        var b = new Button { Content = FormatMenuTitle(label), MinWidth = 150, Padding = new Thickness(10, 7, 10, 7), FontSize = 11, Margin = new Thickness(0, 0, 6, 6), Background = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#26364B")!, Foreground = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#F1F5F9")!, BorderBrush = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#3A506B")! };
         b.Click += async (_, _) =>
         {
             b.IsEnabled = false;
@@ -110,9 +159,9 @@ public partial class MainWindow : Window
             {
                 OutputBox.Visibility = Visibility.Visible;
                 ProcessGrid.Visibility = Visibility.Collapsed;
-                OutputBox.Text = "Please wait...";
+                OutputBox.Text = "Vui lòng chờ...";
                 ProgressPanel.Visibility = Visibility.Visible;
-                OperationProgress.Value = 0; ProgressPercent.Text = "0%"; ProgressLabel.Text = "Starting...";
+                OperationProgress.Value = 0; ProgressPercent.Text = "0%"; ProgressLabel.Text = "Đang khởi chạy...";
                 var progress = new Progress<string>(message =>
                 {
                     var match = Regex.Match(message, @"^(\d{1,3})\|(.*)$");
@@ -131,7 +180,7 @@ public partial class MainWindow : Window
             }
             catch (Exception ex)
             {
-                ShowOutput("OPERATION FAILED\r\n" + ex.Message + "\r\n\r\nCheck that Windows Toolkit is running as Administrator. If the issue continues, send this error to support.");
+                ShowOutput("THAO TÁC THẤT BẠI\r\n" + ex.Message + "\r\n\r\nNếu thao tác cần quyền hệ thống, hãy chạy Windows Toolkit bằng quyền Quản trị viên.");
             }
             finally { b.IsEnabled = true; }
         };
@@ -139,17 +188,88 @@ public partial class MainWindow : Window
     }
     private void ShowDashboard()
     {
-        SetPage("Dashboard & RAM", "Live system overview • RAM, CPU and NVIDIA GPU telemetry.", "Live gauges refresh automatically. GPU temperature and VRAM are read from NVIDIA driver telemetry; unavailable values are shown explicitly, never estimated.");
-        DashboardMeters.Visibility = Visibility.Visible; MiniMetricsPanel.Visibility = Visibility.Collapsed;
-        AddAction("Refresh gauges", RefreshDashboard);
-        AddAction("Scan & Optimize RAM", OptimizeRam, true);
-        AddAction("Inspect optional services", () => ShowOutput(_tools.GetServiceReport()));
-        AddAction("Apply optional service profile", () =>
-        {
-            if (Confirm("Apply the optional service profile? This changes only the selected optional services, saves a baseline first, and does not touch Print Spooler or protected Windows/NVIDIA/Xbox services. Some features may stop working until restored."))
-                ShowOutput(_tools.ApplyServiceProfile());
-        }, true);
+        SetPage("Tổng quan", "Theo dõi RAM, CPU, GPU và tình trạng SSD theo thời gian thực.", "Chọn một đồng hồ để mở chức năng tương ứng. Tối ưu RAM luôn hỏi trước khi đóng ứng dụng; CPU/GPU chỉ kiểm tra; ổ SSD dùng công cụ tối ưu phù hợp của Windows.");
+        DashboardMeters.Visibility = Visibility.Visible;
+        MiniMetricsPanel.Visibility = Visibility.Collapsed;
+        ActionPanel.Children.Clear();
+        ProcessGrid.Visibility = Visibility.Collapsed;
         RefreshDashboard();
+    }
+
+    private void RamGauge_Click(object sender, RoutedEventArgs e)
+    {
+        ActionHint.Text = "RAM optimization: review eligible apps and confirm each app before it is closed.";
+        try { OptimizeRam(); }
+        catch (Exception ex) { ShowOutput("RAM OPTIMIZATION FAILED\r\n" + ex.Message); }
+    }
+
+    private void CpuGauge_Click(object sender, RoutedEventArgs e)
+    {
+        ActionHint.Text = "CPU safe check: collecting CPU and process diagnostics. No processes are force-stopped.";
+        try { ShowOutput(_tools.GetCpuReport()); }
+        catch (Exception ex) { ShowOutput("CPU CHECK FAILED\r\n" + ex.Message); }
+    }
+
+    private void GpuGauge_Click(object sender, RoutedEventArgs e)
+    {
+        ActionHint.Text = "GPU diagnostics: reading NVIDIA driver telemetry. No driver settings are changed.";
+        try
+        {
+            var gpu = ReadNvidiaTelemetry();
+            var report = new System.Text.StringBuilder("GPU DIAGNOSTICS • " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "\r\n");
+            if (gpu.Available)
+            {
+                report.AppendLine("Telemetry source: NVIDIA nvidia-smi");
+                report.AppendLine($"GPU load: {gpu.Usage:0}%");
+                report.AppendLine($"Temperature: {gpu.Temperature:0} °C");
+                report.AppendLine($"VRAM: {gpu.MemoryUsed:0} MB / {gpu.MemoryTotal:0} MB");
+                report.AppendLine("Result: NVIDIA telemetry is available.");
+            }
+            else
+            {
+                report.AppendLine("NVIDIA telemetry is unavailable.");
+                report.AppendLine("Check that an NVIDIA GPU and a compatible driver are installed.");
+                report.AppendLine("No GPU value has been estimated and no settings were changed.");
+            }
+            ShowOutput(report.ToString());
+            RefreshDashboard();
+        }
+        catch (Exception ex) { ShowOutput("GPU CHECK FAILED\r\n" + ex.Message); }
+    }
+
+    private async void SsdGauge_Click(object sender, RoutedEventArgs e)
+    {
+        if (!Confirm("Run Windows Optimize Drives on all ready fixed drives? Windows selects the suitable operation (such as SSD retrim). Keep the PC powered on and do not interrupt it."))
+            return;
+
+        ActionHint.Text = "SSD / disk maintenance is running. Windows chooses the operation appropriate to each drive.";
+        ProgressPanel.Visibility = Visibility.Visible;
+        OutputBox.Visibility = Visibility.Visible;
+        ProcessGrid.Visibility = Visibility.Collapsed;
+        OutputBox.Text = "Preparing drive optimization...";
+        OperationProgress.Value = 0;
+        ProgressPercent.Text = "0%";
+        ProgressLabel.Text = "Starting...";
+        try
+        {
+            var progress = new Progress<string>(message =>
+            {
+                var match = Regex.Match(message, @"^(\d{1,3})\|(.*)$");
+                if (match.Success && int.TryParse(match.Groups[1].Value, out var percent))
+                {
+                    percent = Math.Clamp(percent, 0, 100);
+                    OperationProgress.Value = percent;
+                    ProgressPercent.Text = $"{percent}%";
+                    ProgressLabel.Text = match.Groups[2].Value;
+                    StatusText.Text = $"{percent}% • {match.Groups[2].Value}";
+                }
+                else ProgressLabel.Text = message;
+            });
+            var result = await _tools.OptimizeDrivesAsync(progress);
+            ShowOutput(result);
+        }
+        catch (Exception ex) { ShowOutput("DRIVE OPTIMIZATION FAILED\r\n" + ex.Message); }
+        finally { RefreshDashboard(); }
     }
 
     private void OptimizeRam()
@@ -162,15 +282,15 @@ public partial class MainWindow : Window
             return;
         }
 
-        var report = new System.Text.StringBuilder("APPS USING THE MOST RAM (eligible visible user apps)\\r\\n");
+        var report = new System.Text.StringBuilder("APPS USING THE MOST RAM (eligible visible user apps)\r\n");
         foreach (var app in candidates)
             report.AppendLine($"{app.Name} | PID {app.Id} | {app.RamMb:0} MB | {app.WindowTitle}");
-        report.AppendLine("\\r\\nChoose Yes for each app you are not using. No app will be force-terminated. Save your work first.");
+        report.AppendLine("\r\nChoose Yes for each app you are not using. No app will be force-terminated. Save your work first.");
         var closed = new System.Text.StringBuilder();
         foreach (var app in candidates)
         {
             var answer = MessageBox.Show(
-                $"Close this application gracefully?\\r\\n\\r\\n{app.Name}\\r\\nRAM: {app.RamMb:0} MB\\r\\nWindow: {app.WindowTitle}\\r\\n\\r\\nChoose No if you are using it or have unsaved work.",
+                $"Close this application gracefully?\r\n\r\n{app.Name}\r\nRAM: {app.RamMb:0} MB\r\nWindow: {app.WindowTitle}\r\n\r\nChoose No if you are using it or have unsaved work.",
                 "Windows Toolkit • RAM Optimization",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Question);
@@ -179,8 +299,8 @@ public partial class MainWindow : Window
             closed.AppendLine(result);
         }
 
-        ShowOutput(report + "\\r\\nRESULTS\\r\\n" + (closed.Length == 0 ? "No applications were closed." : closed.ToString()) +
-                   "\\r\\nWindows manages standby/cache memory automatically. A lower RAM percentage is not always better; do not close apps you need.");
+        ShowOutput(report + "\r\nRESULTS\r\n" + (closed.Length == 0 ? "No applications were closed." : closed.ToString()) +
+                   "\r\nWindows manages standby/cache memory automatically. A lower RAM percentage is not always better; do not close apps you need.");
         RefreshDashboard();
     }
     private void RefreshDashboard()
@@ -193,9 +313,9 @@ public partial class MainWindow : Window
         UpdateGauge(MainCpuGauge, cpu, $"{cpu:0}%", _tools.GetCpuName());
         UpdateGauge(MiniSsdGauge, _cachedDiskSnapshot.HealthAvailable ? _cachedDiskSnapshot.Health : double.NaN, _cachedDiskSnapshot.ValueText, _cachedDiskSnapshot.Detail);
         UpdateGauge(MainSsdGauge, _cachedDiskSnapshot.HealthAvailable ? _cachedDiskSnapshot.Health : double.NaN, _cachedDiskSnapshot.ValueText, _cachedDiskSnapshot.Detail);
-        MiniSsdGauge.Label = MainSsdGauge.Label = _cachedDiskSnapshot.Label;
+        MiniSsdGauge.Label = MainSsdGauge.Label = _cachedDiskSnapshot.Label + " HEALTH";
         ProcessGrid.Visibility = Visibility.Collapsed;
-        StatusText.Text = "Snapshot updated • " + DateTime.Now.ToString("HH:mm:ss");
+        StatusText.Text = "Đã cập nhật • " + DateTime.Now.ToString("HH:mm:ss");
     }
     private static void UpdateGauge(CircularGauge gauge, double percent, string value, string detail)
     {
@@ -229,7 +349,7 @@ public partial class MainWindow : Window
             var disk = snapshot.disk;
             UpdateGauge(MiniSsdGauge, disk.HealthAvailable ? disk.Health : double.NaN, disk.ValueText, disk.Detail);
             UpdateGauge(MainSsdGauge, disk.HealthAvailable ? disk.Health : double.NaN, disk.ValueText, disk.Detail);
-            MiniSsdGauge.Label = MainSsdGauge.Label = disk.Label;
+            MiniSsdGauge.Label = MainSsdGauge.Label = disk.Label + " HEALTH";
             var gpuText = gpu.Available ? $"{gpu.Usage:0}%" : "N/A";
             var gpuDetail = gpu.Available
                 ? $"{gpu.Temperature:0} °C • VRAM {gpu.MemoryUsed:0}/{gpu.MemoryTotal:0} MB"
@@ -287,37 +407,52 @@ public partial class MainWindow : Window
     private void Dashboard_Click(object s, RoutedEventArgs e) => ShowDashboard();
     private void Services_Click(object s, RoutedEventArgs e)
     {
-        SetPage("Services Manager", "Review selected optional services. Changes are never applied silently.", "A one-time baseline is saved before the first change. Windows Update, Defender, audio, networking, RPC, NVIDIA and Print Spooler are protected.");
-        AddAction("Inspect selected services", () => ShowOutput(_tools.GetServiceReport()));
-        AddAction("Apply optional service profile", () => { if (Confirm("Apply the optional service profile? The listed services may be changed and some stopped.")) ShowOutput(_tools.ApplyServiceProfile()); }, true);
-        AddAction("Restore original service settings", () => { if (Confirm("Restore the saved service startup settings and original running states?")) ShowOutput(_tools.RestoreServices()); });
+        SetPage("Quản lý dịch vụ", "Kiểm tra và quản lý một số dịch vụ Windows tùy chọn.", "Ứng dụng lưu bản sao thiết lập ban đầu trước lần thay đổi đầu tiên. Windows Update, Defender, âm thanh, mạng, RPC, NVIDIA và Print Spooler luôn được bảo vệ.");
+        AddAction("Kiểm tra dịch vụ đã chọn", () => ShowOutput(_tools.GetServiceReport()));
+        AddAction("Áp dụng cấu hình dịch vụ tùy chọn", () => { if (Confirm("Áp dụng cấu hình dịch vụ tùy chọn? Các dịch vụ được liệt kê có thể bị thay đổi hoặc dừng.")) ShowOutput(_tools.ApplyServiceProfile()); }, true);
+        AddAction("Khôi phục thiết lập dịch vụ ban đầu", () => { if (Confirm("Khôi phục kiểu khởi động và trạng thái chạy ban đầu của các dịch vụ?")) ShowOutput(_tools.RestoreServices()); });
     }
     private void Cleaner_Click(object s, RoutedEventArgs e)
     {
-        SetPage("Junk & Cache Cleaner", "Remove temporary files and selected application/shader caches.", "Close games, browsers and Discord first. Cache files are rebuilt automatically; the first game launch may stutter. Cookies, passwords, browser history, game saves and documents are not targeted.");
-        AddAction("Scan cleanup targets", () => ShowOutput(_tools.ScanCleanup()));
-        AddAction("Clean TEMP & selected caches", () => { if (Confirm("Delete files from the listed TEMP and cache folders? Locked files will be skipped.")) ShowOutput(_tools.CleanCaches()); }, true);
-        AddAction("Open Windows Storage settings", () => Process.Start(new ProcessStartInfo("ms-settings:storagesense") { UseShellExecute = true }));
+        SetPage("Dọn rác & bộ nhớ đệm", "Quét và dọn tệp tạm cùng bộ nhớ đệm của ứng dụng được hỗ trợ.", "Hãy đóng game, trình duyệt và Discord trước khi dọn. Cache sẽ được tạo lại khi cần nên lần mở game đầu tiên có thể tải chậm hơn. Không xóa cookie, mật khẩu, lịch sử duyệt web, dữ liệu game hay tài liệu cá nhân.");
+        AddAsyncAction("Quét dung lượng cache", async progress => { progress.Report("10|Đang quét các thư mục tạm và cache..."); var result = await Task.Run(() => _tools.ScanCleanup(progress)); progress.Report("100|Đã quét xong."); return result; });
+        AddAsyncAction("Dọn tệp tạm & cache", async progress => { if (!Confirm("Xóa tệp trong các thư mục TEMP và cache đã liệt kê? Tệp đang được sử dụng sẽ được bỏ qua.")) return "Đã hủy thao tác dọn dẹp."; progress.Report("10|Đang dọn tệp tạm và cache..."); var result = await Task.Run(() => _tools.CleanCaches(progress)); progress.Report("100|Đã hoàn tất dọn dẹp."); return result; }, true);
+        AddAction("Mở cài đặt Bộ nhớ Windows", () => Process.Start(new ProcessStartInfo("ms-settings:storagesense") { UseShellExecute = true }));
     }
     private void Gaming_Click(object s, RoutedEventArgs e)
     {
-        SetPage("Gaming & Graphics", "Optional Windows Game Mode, Fast Startup and HAGS preferences.", "HAGS depends on Windows build, GPU and driver. It does not guarantee higher FPS. Backups are created before registry changes; restart may be required.");
-        AddAction("Enable Game Mode preference", () => { if (Confirm("Enable Windows Game Mode preferences for this user?")) ShowOutput(_tools.SetGameMode()); });
-        AddAction("Enable HAGS preference", () => { if (Confirm("Set HAGS preference to ON? Performance varies by driver and game.")) ShowOutput(_tools.SetHags(true)); });
-        AddAction("Reset HAGS to Windows default", () => { if (Confirm("Remove the HAGS override?")) ShowOutput(_tools.SetHags(false)); });
-        AddAction("Enable Hibernate / Fast Startup", () => { if (Confirm("Enable hibernation and request Fast Startup?")) ShowOutput(_tools.EnableFastStartup()); });
-        AddAction("Open Windows Graphics settings", () => Process.Start(new ProcessStartInfo("ms-settings:display-advancedgraphics") { UseShellExecute = true }));
+        SetPage("Game & đồ họa", "Quản lý thiết lập chơi game và dọn bộ nhớ đệm đồ họa.", "Game Mode và HAGS không đảm bảo tăng FPS trên mọi cấu hình. HAGS cần GPU/trình điều khiển tương thích và có thể yêu cầu khởi động lại Windows. Dọn cache chỉ xóa dữ liệu đệm có thể được tạo lại.");
+        AddAction("Bật Game Mode", () => { if (Confirm("Bật tùy chọn Game Mode cho tài khoản Windows hiện tại?")) ShowOutput(_tools.SetGameMode()); });
+        AddAction("Bật HAGS", () => { if (Confirm("Bật Hardware-Accelerated GPU Scheduling (HAGS)? Hiệu năng tùy thuộc GPU và trò chơi.")) ShowOutput(_tools.SetHags(true)); });
+        AddAction("Đặt HAGS về mặc định", () => { if (Confirm("Xóa tùy chọn HAGS để Windows và trình điều khiển tự quyết định?")) ShowOutput(_tools.SetHags(false)); });
+        AddAsyncAction("Dọn Cache GPU", async progress =>
+        {
+            if (!Confirm("Xóa DirectX Shader Cache và cache đồ họa NVIDIA? Hãy đóng game và ứng dụng 3D trước khi tiếp tục. Cache sẽ tự tạo lại khi cần.")) return "Đã hủy thao tác dọn cache GPU.";
+            progress.Report("10|Đang kiểm tra các thư mục cache GPU...");
+            var result = await Task.Run(() => _tools.ClearGpuCache(progress));
+            progress.Report("100|Đã hoàn tất dọn cache GPU.");
+            return result;
+        }, true);
+        AddAction("Bật Hibernate / Fast Startup", () => { if (Confirm("Bật chế độ ngủ đông và Fast Startup?")) ShowOutput(_tools.EnableFastStartup()); });
+        AddAction("Mở cài đặt đồ họa Windows", () => Process.Start(new ProcessStartInfo("ms-settings:display-advancedgraphics") { UseShellExecute = true }));
     }
     private void Network_Click(object s, RoutedEventArgs e)
     {
-        SetPage("Network Diagnostics", "Check DNS resolution, ping and HTTPS connectivity to Steam Store.", "ICMP ping can be blocked even when HTTPS works. This tool does not change your DNS or network adapter settings.");
-        AddAction("Run Steam connectivity test", async () => ShowOutput(await _tools.NetworkTestAsync()));
-        AddAction("Open Network settings", () => Process.Start(new ProcessStartInfo("ms-settings:network-status") { UseShellExecute = true }));
+        SetPage("Chẩn đoán mạng", "Kiểm tra phân giải DNS, ping và khả năng kết nối Internet.", "Một số mạng có thể chặn ping dù HTTPS vẫn hoạt động. Đổi DNS Google có thể giúp xử lý lỗi phân giải tên miền nhưng không đảm bảo khắc phục mọi sự cố tuyến mạng hoặc máy chủ Steam. Cấu hình DNS cần quyền Quản trị viên và sẽ sao lưu thiết lập cũ.");
+        AddAction("Kiểm tra ping Google.com", async () => ShowOutput(await _tools.NetworkTestAsync()));
+        AddAction("Mở cài đặt mạng", () => Process.Start(new ProcessStartInfo("ms-settings:network-status") { UseShellExecute = true }));
+        AddAction("Cấu hình DNS để vào Steam", async () =>
+        {
+            if (!Confirm("Cấu hình DNS Google cho tất cả card mạng vật lý đang kết nối?\r\n\r\nIPv4: 8.8.8.8 / 8.8.4.4\r\nIPv6: 2001:4860:4860::8888 / 2001:4860:4860::8844\r\n\r\nWindows Toolkit sẽ lưu DNS hiện tại trước khi thay đổi. Cần quyền Administrator."))
+                return;
+            try { ShowOutput(await _tools.ConfigureGoogleDnsAsync()); }
+            catch (Exception ex) { ShowOutput("DNS CONFIGURATION FAILED\r\n" + ex.Message); }
+        });
     }
     private void Repair_Click(object s, RoutedEventArgs e)
     {
-        SetPage("Windows Repair", "Run built-in DISM and System File Checker repair commands.", "These operations can take a long time. Keep the computer powered on. Output is logged in the toolkit data folder.");
-        AddAsyncAction("Run DISM RestoreHealth + SFC", async progress =>
+        SetPage("Sửa lỗi Windows", "Chạy DISM và System File Checker để kiểm tra, sửa chữa tệp hệ thống.", "Quá trình có thể kéo dài. Hãy cắm nguồn và không tắt máy giữa chừng. Tiến trình và kết quả được hiển thị trực tiếp trong ứng dụng; không tạo tệp nhật ký.");
+        AddAsyncAction("Chạy DISM RestoreHealth + SFC", async progress =>
         {
             if (!Confirm("Run DISM /RestoreHealth followed by SFC /Scannow? This may take a long time. Keep the PC powered on.")) return "Repair cancelled by user.";
             return await _tools.RunSystemRepairAsync(progress);
@@ -325,48 +460,48 @@ public partial class MainWindow : Window
     }
     private void Restore_Click(object s, RoutedEventArgs e)
     {
-        SetPage("Restore Center", "Backups created by Windows Toolkit are stored locally.", "The service baseline is captured once before the first service modification. Registry snapshots are kept separately and are not automatically imported.");
-        AddAction("Open backup folder", () => _tools.OpenBackupFolder());
-        AddAction("Restore service baseline", () => { if (Confirm("Restore the original service startup settings from the saved baseline?")) ShowOutput(_tools.RestoreServices()); });
-        AddAction("Open Startup Apps settings", () => Process.Start(new ProcessStartInfo("ms-settings:startupapps") { UseShellExecute = true }));
-        AddAction("Open Visual Effects settings", () => Process.Start(new ProcessStartInfo("SystemPropertiesPerformance.exe") { UseShellExecute = true }));
+        SetPage("Trung tâm khôi phục", "Quản lý các bản sao lưu cần thiết để hoàn tác thay đổi do ứng dụng thực hiện.", "Bản thiết lập dịch vụ được lưu trước lần chỉnh sửa đầu tiên. Bản sao lưu Registry chỉ dùng để khôi phục khi cần, không tự động nhập lại vào Windows.");
+        AddAction("Mở thư mục sao lưu", () => _tools.OpenBackupFolder());
+        AddAction("Khôi phục thiết lập dịch vụ", () => { if (Confirm("Khôi phục thiết lập khởi động dịch vụ từ bản sao lưu ban đầu?")) ShowOutput(_tools.RestoreServices()); });
+        AddAction("Mở ứng dụng khởi động", () => Process.Start(new ProcessStartInfo("ms-settings:startupapps") { UseShellExecute = true }));
+        AddAction("Mở cài đặt hiệu ứng hình ảnh", () => Process.Start(new ProcessStartInfo("SystemPropertiesPerformance.exe") { UseShellExecute = true }));
     }
     private void CpuFix_Click(object s, RoutedEventArgs e)
     {
-        SetPage("CPU Safe Check", "Diagnostic-only CPU snapshot inspired by CPU_100_SafeFix.", "No processes or services are force-stopped. Use the report to identify the workload causing high CPU usage.");
-        AddAction("Create CPU / process report", () => ShowOutput(_tools.GetCpuReport()));
-        AddAction("Open Task Manager", () => Process.Start("taskmgr.exe"));
+        SetPage("Kiểm tra CPU", "Kiểm tra tải CPU và liệt kê các tiến trình đang sử dụng tài nguyên.", "Chức năng chỉ chẩn đoán, không tự ý dừng tiến trình hay dịch vụ. Dùng kết quả hiển thị để xác định ứng dụng gây tải CPU cao.");
+        AddAction("Tạo báo cáo CPU / tiến trình", () => ShowOutput(_tools.GetCpuReport()));
+        AddAction("Mở Trình quản lý tác vụ", () => Process.Start("taskmgr.exe"));
     }
     private void Disk_Click(object s, RoutedEventArgs e)
     {
-        SetPage("Disk Health & Optimize", "Inspect disk health, capacity and safely optimize HDD / SSD volumes.", "Health information depends on the disk controller and driver. Windows may not expose full SMART data for every USB, RAID or virtual disk. Optimize uses Windows media-aware optimization: HDD defragmentation or SSD retrim as supported.");
-        AddAsyncAction("Check disk health", async progress =>
+        SetPage("Sức khỏe & tối ưu ổ đĩa", "Kiểm tra tình trạng ổ đĩa, dung lượng và tối ưu HDD/SSD an toàn.", "Thông tin sức khỏe phụ thuộc bộ điều khiển và trình điều khiển ổ đĩa. Một số ổ USB, RAID hoặc ổ ảo không cung cấp đầy đủ dữ liệu SMART. Windows sẽ tự chọn chống phân mảnh cho HDD hoặc TRIM cho SSD khi được hỗ trợ.");
+        AddAsyncAction("Kiểm tra sức khỏe ổ đĩa", async progress =>
         {
-            progress.Report("15|Reading physical disk health...");
+            progress.Report("15|Đang đọc thông tin sức khỏe ổ đĩa...");
             var report = await Task.Run(() => _tools.GetDiskHealthReport());
-            progress.Report("100|Disk health scan completed.");
+            progress.Report("100|Đã hoàn tất kiểm tra sức khỏe ổ đĩa.");
             return report;
         });
-        AddAsyncAction("Optimize all fixed drives", async progress =>
+        AddAsyncAction("Tối ưu tất cả ổ đĩa cố định", async progress =>
         {
             if (!Confirm("Run Windows drive optimization on all ready fixed drives? Windows selects the appropriate operation for each drive type. Keep the PC powered on and do not interrupt the process."))
                 return "Drive optimization cancelled by user.";
             return await _tools.OptimizeDrivesAsync(progress);
         }, true);
-        AddAction("Open Optimize Drives in Windows", () => Process.Start(new ProcessStartInfo("dfrgui.exe") { UseShellExecute = true }));
+        AddAction("Mở Tối ưu ổ đĩa của Windows", () => Process.Start(new ProcessStartInfo("dfrgui.exe") { UseShellExecute = true }));
     }
 
     private void Drivers_Click(object s, RoutedEventArgs e)
     {
         var driverService = new DriverService();
-        SetPage("Missing Driver Scanner", "Only devices Windows reports as having no driver installed are shown.", "Scan code 28 (driver not installed). Devices with normal drivers and other unrelated warnings are hidden. Use the official PC manufacturer page to download a compatible package; verify model and Windows version before installing.");
-        AddAsyncAction("Scan for missing drivers", async progress =>
+        SetPage("Quét trình điều khiển", "Chỉ liệt kê thiết bị được Windows xác định là chưa cài trình điều khiển.", "Chức năng lọc theo mã lỗi 28 (chưa cài driver). Thiết bị đang hoạt động bình thường và cảnh báo khác sẽ không hiển thị. Chỉ tải driver từ trang hỗ trợ chính hãng; kiểm tra đúng model và phiên bản Windows trước khi cài.");
+        AddAsyncAction("Quét driver còn thiếu", async progress =>
         {
-            progress.Report("15|Checking Plug and Play devices for missing drivers...");
+            progress.Report("15|Đang kiểm tra thiết bị thiếu trình điều khiển...");
             var report = await Task.Run(() => driverService.CreateMissingDriverReport(progress));
             return report;
         });
-        AddAction("Download official drivers", () =>
+        AddAction("Tải driver chính hãng", () =>
         {
             var url = driverService.GetManufacturerSupportUrl();
             if (string.IsNullOrWhiteSpace(url))
@@ -377,41 +512,230 @@ public partial class MainWindow : Window
             Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
             ShowOutput("Official manufacturer support page opened. Search using the PC model or serial number, then download the matching driver for this Windows version. Review the release notes before installing.");
         });
-        AddAction("Windows Driver Updates", () => Process.Start(new ProcessStartInfo("ms-settings:windowsupdate-optionalupdates") { UseShellExecute = true }));
+        AddAction("Cập nhật driver qua Windows", () => Process.Start(new ProcessStartInfo("ms-settings:windowsupdate-optionalupdates") { UseShellExecute = true }));
     }
 
     private void License_Click(object s, RoutedEventArgs e)
     {
-        SetPage("License & Security Check", "Read-only inspection of Windows and Microsoft Office activation status, installed license metadata and common activation-tool indicators.", "This scan does not activate, deactivate, remove or modify licenses. It shows only partial product-key identifiers (last five characters), never full keys. KMS / volume licensing can be legitimate in workplaces; suspicious-tool indicators are not proof of piracy.");
-        AddAsyncAction("Scan Windows & Office licenses", async progress =>
+        SetPage("Bản quyền & bảo mật", "Kiểm tra trạng thái kích hoạt Windows, Microsoft Office và một số dấu hiệu công cụ kích hoạt không chính thống.", "Chức năng chỉ đọc, không tự kích hoạt hay gỡ bản quyền. Nếu phát hiện khóa đáng ngờ đủ điều kiện xem xét, nút gỡ sẽ xuất hiện bên dưới thanh tiến trình và yêu cầu xác nhận riêng. Các loại giấy phép OEM, Retail, MAK và KMS hợp lệ được bảo vệ.");
+        _pendingCrackCandidates.Clear();
+        CrackUninstallPanel.Visibility = Visibility.Collapsed;
+
+        AddAsyncAction("Kiểm tra bản quyền Windows & Office", async progress =>
         {
-            progress.Report("10|Checking Windows activation status...");
+            progress.Report("10|Đang kiểm tra trạng thái kích hoạt Windows...");
             var report = await Task.Run(() => _tools.GetLicenseSecurityReport(progress));
-            progress.Report("100|License and security scan completed.");
-
-            var warningItems = new List<string>();
-            if (Regex.IsMatch(report, @"Activation:\s*(Unlicensed|Non-genuine grace period|Notification state)", RegexOptions.IgnoreCase))
-                warningItems.Add("Windows: trạng thái kích hoạt không hợp lệ hoặc cần xác minh.");
-            if (Regex.IsMatch(report, @"LICENSE STATUS:.*(UNLICENSED|NOTIFICATIONS|NON-GENUINE|NON_GENUINE)", RegexOptions.IgnoreCase))
-                warningItems.Add("Microsoft Office: trạng thái bản quyền không hợp lệ hoặc cần xác minh.");
-            if (report.Contains("[REVIEW]", StringComparison.OrdinalIgnoreCase))
-                warningItems.Add("Phát hiện dấu vết công cụ kích hoạt không chính thống (cần kiểm tra thủ công).");
-
-            if (warningItems.Count > 0)
+            progress.Report("80|Đang kiểm tra dấu hiệu công cụ kích hoạt và khóa bản quyền cần xem xét...");
+            ToolkitService.CrackLicenseKeyReview review;
+            try
             {
-                var details = string.Join(Environment.NewLine, warningItems.Select(item => "• " + item));
+                review = await Task.Run(() => _tools.GetCrackKeyRemovalReview());
+            }
+            catch (Exception ex)
+            {
+                _pendingCrackCandidates.Clear();
+                UpdateCrackRemovalButtons();
+                report += Environment.NewLine + "CRACK KEY REVIEW: Không thể hoàn tất đối chiếu an toàn: " + ex.Message;
                 MessageBox.Show(
-                    "WARNING – Bạn đang sử dụng phần mềm Microsoft có dấu hiệu không bản quyền hoặc cần xác minh.\r\n\r\n" +
-                    details +
-                    "\r\n\r\nLưu ý: Đây là cảnh báo dựa trên dấu hiệu kiểm tra, không phải kết luận pháp lý. KMS/Volume License của tổ chức có thể hoàn toàn hợp lệ. Hãy xem báo cáo chi tiết trong Windows Toolkit.",
-                    "Windows Toolkit • License & Security Warning",
+                    "Không thể hoàn tất bước đối chiếu key Windows/Office.\r\n\r\n" + ex.Message +
+                    "\r\n\r\nWindows Toolkit chưa kết luận máy sạch và không thực hiện gỡ key. Hãy gửi báo cáo scan để kiểm tra lỗi.",
+                    "Windows Toolkit • License scan warning",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                progress.Report("100|Đã hoàn tất kiểm tra bản quyền; có mục cần xem xét.");
+                return report;
+            }
+
+            _pendingCrackCandidates = review.Candidates.ToList();
+            UpdateCrackRemovalButtons();
+
+            var details = _pendingCrackCandidates.Count == 0
+                ? "Không có product key nào đủ điều kiện gỡ sau khi đối chiếu trạng thái."
+                : string.Join(Environment.NewLine, _pendingCrackCandidates.Select(candidate =>
+                    $"• {candidate.ProductName} | {candidate.LicenseDescription} | {candidate.LicenseStatus} | *****-{candidate.LastFive}"));
+
+            var indicatorsFound = !review.EvidenceSummary.StartsWith(
+                "Không tìm thấy tiến trình/dịch vụ/tác vụ", StringComparison.OrdinalIgnoreCase);
+
+            if (_pendingCrackCandidates.Count > 0)
+            {
+                report += Environment.NewLine + Environment.NewLine +
+                    "===== SUSPICIOUS KEY(S) AVAILABLE FOR REVIEW =====" + Environment.NewLine +
+                    details + Environment.NewLine +
+                    "Detection evidence:" + Environment.NewLine + review.EvidenceSummary +
+                    Environment.NewLine + "Đây là ứng viên cần xác minh, không phải kết luận pháp lý. Mỗi key cần xác nhận riêng trước khi gỡ.";
+
+                MessageBox.Show(
+                    "CẢNH BÁO LICENSE\r\nĐã phát hiện key Windows/Office có trạng thái bất thường hoặc kênh KMS/Volume cần xác minh. KMS/Volume không tự động đồng nghĩa với crack.\r\n\r\n" +
+                    details + "\r\n\r\nNút gỡ riêng cho Windows hoặc Office đã xuất hiện ở góc dưới bên phải khu vực License. Chưa có key nào bị gỡ.",
+                    "Windows Toolkit • License warning",
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);
             }
+            else if (indicatorsFound)
+            {
+                report += Environment.NewLine + Environment.NewLine +
+                    "===== ACTIVATION TOOL INDICATOR DETECTED =====" + Environment.NewLine +
+                    review.EvidenceSummary + Environment.NewLine +
+                    "Không có product key nào đủ điều kiện gỡ tự động. Không hiển thị nút gỡ để tránh xóa nhầm key hợp lệ.";
+
+                MessageBox.Show(
+                    "ĐÃ PHÁT HIỆN DẤU HIỆU CÔNG CỤ KÍCH HOẠT CẦN KIỂM TRA, nhưng chưa tìm thấy key Windows/Office có trạng thái đủ điều kiện gỡ.\r\n\r\n" +
+                    "Windows Toolkit không tự kết luận đây chắc chắn là crack và sẽ không gỡ key hợp lệ. Xem phần Detection evidence trong báo cáo.",
+                    "Windows Toolkit • Cần kiểm tra",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
+            else
+            {
+                report += Environment.NewLine + Environment.NewLine +
+                    "CRACK KEY REVIEW: Không phát hiện dấu hiệu công cụ kích hoạt đã biết và không tìm thấy key đủ điều kiện gỡ." + Environment.NewLine +
+                    "Kết quả này không thay thế kiểm tra thủ công nếu bạn nghi ngờ máy đã từng bị can thiệp.";
+                MessageBox.Show(
+                    "Quét Windows và Office đã hoàn tất. Không phát hiện dấu hiệu công cụ kích hoạt đã biết hoặc key đủ điều kiện gỡ.\r\n\r\nKhông có thay đổi nào được thực hiện.",
+                    "Windows Toolkit • Scan completed",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+
+            progress.Report("100|Đã hoàn tất kiểm tra bản quyền Windows và Office.");
             return report;
         });
-        AddAction("Open Windows Activation settings", () => Process.Start(new ProcessStartInfo("ms-settings:activation") { UseShellExecute = true }));
-        AddAction("Open Office Account page", () => Process.Start(new ProcessStartInfo("https://account.microsoft.com/services") { UseShellExecute = true }));
+        AddAction("Mở cài đặt kích hoạt Windows", () => Process.Start(new ProcessStartInfo("ms-settings:activation") { UseShellExecute = true }));
+        AddAction("Mở trang tài khoản Office", () => Process.Start(new ProcessStartInfo("https://account.microsoft.com/services") { UseShellExecute = true }));
+    }
+
+    private void UpdateCrackRemovalButtons()
+    {
+        var windowsCount = _pendingCrackCandidates.Count(candidate => candidate.IsWindows);
+        var officeCount = _pendingCrackCandidates.Count(candidate => !candidate.IsWindows);
+
+        UninstallCrackKeysButton.Visibility = windowsCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+        UninstallCrackKeysButton.Content = windowsCount > 0 ? $"GỠ KEY WINDOWS ({windowsCount})" : "GỠ KEY WINDOWS";
+        UninstallOfficeCrackKeyButton.Visibility = officeCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+        UninstallOfficeCrackKeyButton.Content = officeCount > 0 ? $"GỠ KEY OFFICE ({officeCount})" : "GỠ KEY OFFICE";
+        CrackUninstallPanel.Visibility = windowsCount + officeCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private async void UninstallCrackKeys_Click(object sender, RoutedEventArgs e)
+    {
+        if (!IsAdministrator())
+        {
+            MessageBox.Show("Hãy đóng ứng dụng và mở Windows Toolkit bằng Run as administrator trước khi gỡ key. Việc quét bản quyền vẫn có thể chạy ở chế độ thường.", "Windows Toolkit • Administrator required", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        if (_pendingCrackCandidates.Count == 0)
+        {
+            CrackUninstallPanel.Visibility = Visibility.Collapsed;
+            MessageBox.Show("Không có key nào từ lần quét gần nhất đủ điều kiện để gỡ. Hãy chạy Scan Windows & Office licenses trước.", "Windows Toolkit • No candidate", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var requestedProduct = (sender as Button)?.Tag?.ToString() ?? "ALL";
+        var candidatesToRemove = _pendingCrackCandidates
+            .Where(candidate => requestedProduct == "ALL" ||
+                (requestedProduct == "OFFICE" && !candidate.IsWindows) ||
+                (requestedProduct == "WINDOWS" && candidate.IsWindows))
+            .ToList();
+
+        if (candidatesToRemove.Count == 0)
+        {
+            MessageBox.Show("Không có key thuộc sản phẩm này từ lần quét gần nhất. Hãy quét lại License & Security Check.", "Windows Toolkit • No candidate", MessageBoxButton.OK, MessageBoxImage.Information);
+            UpdateCrackRemovalButtons();
+            return;
+        }
+
+        var clickedButton = sender as Button;
+        if (clickedButton is not null) clickedButton.IsEnabled = false;
+        var log = new List<string>
+        {
+            "UNINSTALL CRACK KEY • USER-REQUESTED REMOVAL • " + requestedProduct,
+            "Danh sách dưới đây được lấy từ lần quét bản quyền gần nhất.",
+            "Không có thao tác nào được thực hiện nếu người dùng không xác nhận từng key.",
+            ""
+        };
+        try
+        {
+            OutputBox.Visibility = Visibility.Visible;
+            ProcessGrid.Visibility = Visibility.Collapsed;
+            ProgressPanel.Visibility = Visibility.Visible;
+            OperationProgress.Value = 5;
+            ProgressPercent.Text = "5%";
+            ProgressLabel.Text = "Preparing confirmed key removal...";
+            var candidates = candidatesToRemove;
+
+            foreach (var candidate in candidates)
+            {
+                var details =
+                    $"Sản phẩm: {candidate.ProductName}\r\n" +
+                    $"Kênh / mô tả: {candidate.LicenseDescription}\r\n" +
+                    $"Trạng thái: {candidate.LicenseStatus}\r\n" +
+                    $"Key nhận diện: *****-{candidate.LastFive}\r\n" +
+                    $"Bằng chứng phát hiện: {candidate.Evidence}\r\n\r\n" +
+                    "LƯU Ý: Kênh KMS/Volume có thể là bản quyền hợp lệ của công ty/trường học; chỉ tiếp tục nếu bạn xác nhận key này không thuộc tổ chức của mình.\r\n" +
+                    "Windows Toolkit sẽ kiểm tra lại đúng key trước khi gỡ. Key Retail/OEM khác không bị tác động.\r\n\r\n" +
+                    "Bạn xác nhận gỡ key này chứ?";
+
+                var answer = MessageBox.Show(details, "XÁC NHẬN GỠ KEY • " + candidate.ProductName, MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                if (answer != MessageBoxResult.Yes)
+                {
+                    log.Add($"[SKIPPED] {candidate.ProductName} • *****-{candidate.LastFive}");
+                    continue;
+                }
+
+                try
+                {
+                    ProgressLabel.Text = "Revalidating and removing " + candidate.ProductName + "...";
+                    var result = await Task.Run(() => _tools.RemoveCrackLicenseKey(candidate));
+                    log.Add($"[REMOVAL COMMAND COMPLETED] {candidate.ProductName} • *****-{candidate.LastFive}");
+                    log.Add(result);
+                }
+                catch (Exception ex)
+                {
+                    log.Add($"[FAILED / NO CONFIRMED REMOVAL] {candidate.ProductName} • *****-{candidate.LastFive} • {ex.Message}");
+                }
+            }
+
+            OperationProgress.Value = 80;
+            ProgressPercent.Text = "80%";
+            ProgressLabel.Text = "Verifying Windows and Office license state...";
+            var verification = await Task.Run(() => _tools.GetCrackKeyRemovalReview());
+            _pendingCrackCandidates = verification.Candidates.ToList();
+
+            log.Add("");
+            log.Add("===== POST-REMOVAL VERIFICATION =====");
+            if (_pendingCrackCandidates.Count == 0)
+            {
+                log.Add("Không còn key nào thỏa điều kiện ứng viên gỡ trong lần kiểm tra sau xử lý.");
+            }
+            else
+            {
+                log.Add("Vẫn còn ứng viên cần xem xét:");
+                foreach (var remaining in _pendingCrackCandidates)
+                    log.Add($"• {remaining.ProductName} • *****-{remaining.LastFive} • {remaining.LicenseStatus}");
+            }
+            UpdateCrackRemovalButtons();
+
+            log.Add("");
+            log.Add("Lưu ý: thao tác này gỡ product key được xác nhận (Windows /upk hoặc Office /unpkey). Nó không tự xóa file, dịch vụ hay tác vụ có tên tương tự vì việc xóa nhầm thành phần hệ thống có thể làm hỏng Windows/Office. Các thành phần kích hoạt không phải product key cần quy trình nhận diện và xác nhận riêng.");
+            OutputBox.Text = string.Join(Environment.NewLine, log);
+            OperationProgress.Value = 100;
+            ProgressPercent.Text = "100%";
+            ProgressLabel.Text = "Removal attempt and verification completed";
+            StatusText.Text = "License cleanup verified • " + DateTime.Now.ToString("HH:mm:ss");
+            App.WriteLog("User-requested crack key removal flow completed; verification candidates: " + _pendingCrackCandidates.Count, null);
+        }
+        catch (Exception ex)
+        {
+            OutputBox.Text = "Không thể hoàn tất gỡ/xác minh key: " + ex.Message;
+            StatusText.Text = "License cleanup failed";
+            App.WriteLog("Crack license cleanup failed", ex);
+        }
+        finally
+        {
+            if (clickedButton is not null) clickedButton.IsEnabled = true;
+        }
     }
 
     private async Task CheckUpdatesQuietlyAsync()
@@ -427,25 +751,25 @@ public partial class MainWindow : Window
 
     private void Update_Click(object s, RoutedEventArgs e)
     {
-        SetPage("Update Center", "Check for new Windows Toolkit versions published on GitHub.", "Updates are downloaded from official GitHub Releases and verified with SHA-256 before installation.");
-        AddAsyncAction("Check for Updates", async progress =>
+        SetPage("Cập nhật ứng dụng", "Kiểm tra phiên bản Windows Toolkit mới được phát hành trên GitHub.", "Tệp cập nhật được tải từ GitHub Releases chính thức và xác minh mã SHA-256 trước khi cài đặt.");
+        AddAsyncAction("Kiểm tra cập nhật", async progress =>
         {
-            progress.Report("Checking GitHub Releases...");
+            progress.Report("Đang kiểm tra bản phát hành trên GitHub...");
             var result = await _updater.CheckAsync();
             if (!result.IsAvailable)
-                return $"You are using the latest version.\\r\\nCurrent version: {result.CurrentVersion}";
+                return $"You are using the latest version.\r\nCurrent version: {result.CurrentVersion}";
             ActionHint.Text = $"Version {result.LatestVersion} is available.";
-            return $"UPDATE AVAILABLE\\r\\nCurrent version: {result.CurrentVersion}\\r\\nLatest version: {result.LatestVersion}\\r\\n\\r\\nRelease notes:\\r\\n{result.ReleaseNotes}";
+            return $"UPDATE AVAILABLE\r\nCurrent version: {result.CurrentVersion}\r\nLatest version: {result.LatestVersion}\r\n\r\nRelease notes:\r\n{result.ReleaseNotes}";
         });
-        AddAsyncAction("Download and Install Update", async progress =>
+        AddAsyncAction("Tải và cài đặt bản cập nhật", async progress =>
         {
             var result = await _updater.CheckAsync();
             if (!result.IsAvailable) return $"You already have the latest version ({result.CurrentVersion}).";
             if (!Confirm($"Download Windows Toolkit {result.LatestVersion} and install it? The app will close and reopen after updating."))
                 return "Update cancelled.";
-            progress.Report("Downloading update from GitHub...");
+            progress.Report("Đang tải bản cập nhật từ GitHub...");
             var downloaded = await _updater.DownloadAndVerifyAsync(result, progress);
-            progress.Report("Preparing installer...");
+            progress.Report("Đang chuẩn bị cài đặt...");
             _updater.LaunchInstaller(downloaded);
             Application.Current.Shutdown();
             return "The updater is starting.";

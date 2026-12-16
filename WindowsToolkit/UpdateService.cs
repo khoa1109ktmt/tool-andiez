@@ -86,19 +86,15 @@ public sealed class UpdateService
         var updateFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WindowsToolkit", "Updates");
         Directory.CreateDirectory(updateFolder);
         var script = Path.Combine(updateFolder, "WindowsToolkit-update.ps1");
-        var log = Path.Combine(updateFolder, "update.log");
 
         var scriptText = @"
 param(
     [Parameter(Mandatory=$true)][string]$CurrentPath,
     [Parameter(Mandatory=$true)][string]$NewPath,
-    [Parameter(Mandatory=$true)][int]$ProcessId,
-    [Parameter(Mandatory=$true)][string]$LogPath
+    [Parameter(Mandatory=$true)][int]$ProcessId
 )
 $ErrorActionPreference = 'Stop'
-function Write-UpdateLog([string]$Message) {
-    Add-Content -LiteralPath $LogPath -Value ('[' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + '] ' + $Message)
-}
+function Write-UpdateLog([string]$Message) { }
 $backupPath = $CurrentPath + '.backup'
 $tempPath = $CurrentPath + '.update.tmp'
 try {
@@ -142,7 +138,8 @@ try {
 
     Write-UpdateLog ('Update succeeded. New process ID: ' + $newProcess.Id)
     Remove-Item -LiteralPath $NewPath -Force -ErrorAction SilentlyContinue
-    # Keep the backup until a later successful update; it is a recovery copy.
+    # Giữ bản sao lưu để có thể khôi phục phiên bản trước nếu cần.
+    Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue
 } catch {
     Write-UpdateLog ('UPDATE FAILED: ' + $_.Exception.Message)
     Remove-Item -LiteralPath $tempPath -Force -ErrorAction SilentlyContinue
@@ -158,6 +155,7 @@ try {
         try { Start-Process -FilePath $CurrentPath; Write-UpdateLog 'Restarted previous application.' }
         catch { Write-UpdateLog ('Could not restart application: ' + $_.Exception.Message) }
     }
+    Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue
 }
 ";
         File.WriteAllText(script, scriptText);
@@ -180,8 +178,6 @@ try {
         psi.ArgumentList.Add(downloadedFile);
         psi.ArgumentList.Add("-ProcessId");
         psi.ArgumentList.Add(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        psi.ArgumentList.Add("-LogPath");
-        psi.ArgumentList.Add(log);
 
         var helper = Process.Start(psi) ?? throw new InvalidOperationException("Could not start the update helper. The current application will remain open.");
         helper.Dispose();

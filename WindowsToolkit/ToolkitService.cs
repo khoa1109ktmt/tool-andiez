@@ -1060,7 +1060,7 @@ public sealed class ToolkitService
         return b.ToString();
     }
 
-    public string ConfigureGoogleDns()
+    public async Task<string> ConfigureGoogleDnsAsync()
     {
         RequireAdmin();
         EnsureData();
@@ -1086,20 +1086,38 @@ foreach ($adapter in $adapters) {{
 }}
 $backup | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $backupPath -Encoding UTF8
 
-$results = @()
-foreach ($adapter in $adapters) {{
-    Set-DnsClientServerAddress -InterfaceIndex $adapter.ifIndex -AddressFamily IPv4 -ServerAddresses @('8.8.8.8','8.8.4.4') -ErrorAction Stop
-    $ipv6Binding = Get-NetAdapterBinding -Name $adapter.Name -ComponentID ms_tcpip6 -ErrorAction SilentlyContinue
-    if ($ipv6Binding -and $ipv6Binding.Enabled) {{
-        Set-DnsClientServerAddress -InterfaceIndex $adapter.ifIndex -AddressFamily IPv6 -ServerAddresses @('2001:4860:4860::8888','2001:4860:4860::8844') -ErrorAction Stop
-        $ipv6Result = 'IPv6 Google DNS configured'
-    }} else {{
-        $ipv6Result = 'IPv6 binding is disabled; IPv6 DNS was not changed'
+try {{
+    $results = @()
+    foreach ($adapter in $adapters) {{
+        Set-DnsClientServerAddress -InterfaceIndex $adapter.ifIndex -AddressFamily IPv4 -ServerAddresses @('8.8.8.8','8.8.4.4') -ErrorAction Stop
+        $ipv6Binding = Get-NetAdapterBinding -Name $adapter.Name -ComponentID ms_tcpip6 -ErrorAction SilentlyContinue
+        if ($ipv6Binding -and $ipv6Binding.Enabled) {{
+            Set-DnsClientServerAddress -InterfaceIndex $adapter.ifIndex -AddressFamily IPv6 -ServerAddresses @('2001:4860:4860::8888','2001:4860:4860::8844') -ErrorAction Stop
+            $ipv6Result = 'IPv6 Google DNS configured'
+        }} else {{
+            $ipv6Result = 'IPv6 binding is disabled; IPv6 DNS was not changed'
+        }}
+        $results += ('Adapter: ' + $adapter.Name + ' (ifIndex ' + $adapter.ifIndex + ') - IPv4 Google DNS configured; ' + $ipv6Result)
     }}
-    $results += ('Adapter: ' + $adapter.Name + ' (ifIndex ' + $adapter.ifIndex + ') - IPv4 Google DNS configured; ' + $ipv6Result)
+    Clear-DnsClientCache
+    $results
+}} catch {{
+    foreach ($old in $backup) {{
+        try {{
+            if (@($old.IPv4).Count -gt 0) {{
+                Set-DnsClientServerAddress -InterfaceIndex $old.InterfaceIndex -AddressFamily IPv4 -ServerAddresses @($old.IPv4) -ErrorAction Stop
+            }} else {{
+                Set-DnsClientServerAddress -InterfaceIndex $old.InterfaceIndex -AddressFamily IPv4 -ResetServerAddresses -ErrorAction Stop
+            }}
+            if (@($old.IPv6).Count -gt 0) {{
+                Set-DnsClientServerAddress -InterfaceIndex $old.InterfaceIndex -AddressFamily IPv6 -ServerAddresses @($old.IPv6) -ErrorAction SilentlyContinue
+            }} else {{
+                Set-DnsClientServerAddress -InterfaceIndex $old.InterfaceIndex -AddressFamily IPv6 -ResetServerAddresses -ErrorAction SilentlyContinue
+            }}
+        }} catch {{ }}
+    }}
+    throw
 }}
-Clear-DnsClientCache
-$results
 ";
         var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
         var psi = new ProcessStartInfo("powershell.exe")
@@ -1118,15 +1136,17 @@ $results
         using var process = Process.Start(psi) ?? throw new InvalidOperationException("Could not start PowerShell to configure DNS.");
         var outputTask = process.StandardOutput.ReadToEndAsync();
         var errorTask = process.StandardError.ReadToEndAsync();
-        if (!process.WaitForExit(30000))
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        try { await process.WaitForExitAsync(timeout.Token); }
+        catch (OperationCanceledException)
         {
-            process.Kill(true);
+            try { process.Kill(true); } catch { }
             throw new TimeoutException("DNS configuration timed out. Check the adapter settings before trying again.");
         }
-        var output = outputTask.GetAwaiter().GetResult();
-        var error = errorTask.GetAwaiter().GetResult();
+        var output = await outputTask;
+        var error = await errorTask;
         if (process.ExitCode != 0)
-            throw new InvalidOperationException("Windows could not finish DNS configuration.\r\n" + error + output);
+            throw new InvalidOperationException("Windows could not finish DNS configuration. Previous DNS settings were backed up and rollback was attempted.\r\n" + error + output);
 
         Log("Google DNS configured on connected physical adapters. Previous DNS settings backed up to " + backupPath);
         return "GOOGLE DNS CONFIGURATION COMPLETED\r\n\r\n" + output +

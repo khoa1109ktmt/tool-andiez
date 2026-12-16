@@ -457,6 +457,30 @@ public sealed class ToolkitService
         return output + (string.IsNullOrWhiteSpace(error) ? "" : Environment.NewLine + error);
     }
 
+    public (bool HealthAvailable, double Health, string ValueText, string Detail, string Label) GetDashboardDiskSnapshot()
+    {
+        var root = (Environment.GetEnvironmentVariable("SystemDrive") ?? "C:") + Path.DirectorySeparatorChar;
+        var drive = new DriveInfo(root);
+        var freeGb = drive.AvailableFreeSpace / 1_000_000_000d;
+        var totalGb = drive.TotalSize / 1_000_000_000d;
+        var detail = $"{drive.Name} Free {freeGb:0.0}/{totalGb:0.0} GB";
+        try
+        {
+            const string query = "$ErrorActionPreference='Stop'; $letter=$env:SystemDrive.TrimEnd(':'); $p=Get-Partition -DriveLetter $letter -ErrorAction Stop | Select-Object -First 1; $d=Get-Disk -Number $p.DiskNumber -ErrorAction Stop; $pd=Get-PhysicalDisk | Where-Object { $_.DeviceId -eq [string]$d.Number } | Select-Object -First 1; if($null -eq $pd){$pd=Get-PhysicalDisk | Where-Object { $_.FriendlyName -eq $d.FriendlyName } | Select-Object -First 1}; if($null -eq $pd){'UNKNOWN||'}else{$r=$null; try{$r=$pd | Get-StorageReliabilityCounter -ErrorAction Stop}catch{}; $wear=if($null -ne $r -and $null -ne $r.Wear -and [double]$r.Wear -ge 0 -and [double]$r.Wear -le 100){[string]([double]$r.Wear)}else{''}; '{0}|{1}|{2}' -f $pd.MediaType,$pd.HealthStatus,$wear}";
+            var raw = RunPowerShell(query).Trim();
+            var parts = raw.Split('|');
+            var media = parts.Length > 0 ? parts[0].Trim() : "UNKNOWN";
+            var label = media.Equals("SSD", StringComparison.OrdinalIgnoreCase) ? "SSD" : "DISK";
+            if (parts.Length >= 3 && double.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out var wear) && wear >= 0 && wear <= 100)
+            {
+                var health = 100d - wear;
+                return (true, health, $"{health:0}%", detail, label);
+            }
+            return (false, double.NaN, "N/A", detail, label);
+        }
+        catch { return (false, double.NaN, "N/A", detail, "DISK"); }
+    }
+
     public string GetDiskHealthReport()
     {
         var report = new StringBuilder($"DISK HEALTH MONITOR • {DateTime.Now:yyyy-MM-dd HH:mm:ss}\r\n");

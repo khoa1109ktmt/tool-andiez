@@ -10,11 +10,11 @@
 ## Features in this initial app version
 - RAM snapshot and top memory-consuming processes.
 - Optional service profile, read-only inspection, one-time service baseline backup and restore.
-- TEMP, DirectX/NVIDIA shader, Discord, Chrome and Edge cache cleanup.
+- TEMP, DirectX/NVIDIA shader (including a dedicated GPU cache action), Discord, Chrome and Edge cache cleanup.
 - Game Mode, HAGS and Hibernate/Fast Startup preferences with Registry exports before changes.
 - Steam Store DNS / ping / TCP 443 diagnostics.
-- DISM RestoreHealth + SFC Scannow with logs.
-- CPU/process report (diagnostic only).
+- DISM RestoreHealth + SFC Scannow with progress and results shown in the app (no log files).
+- CPU/process and driver scan results shown in the app without automatically creating report files.
 - Startup Apps and Visual Effects shortcuts.
 
 ## Protected components

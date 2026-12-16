@@ -21,7 +21,7 @@
 Print Spooler (`Spooler`) is explicitly protected: never disabled, set to Manual, stopped, or edited in Registry. Windows Update, Defender, audio, networking, RPC, Pagefile, NVIDIA and Xbox services are not part of the optional service profile.
 
 ## Data and restore
-Backups and logs are stored under `%ProgramData%\WindowsToolkit`. The service baseline is saved once and is not overwritten by later runs. Registry exports are snapshots; importing an entire snapshot later may overwrite subsequent changes in that registry branch.
+Only recovery data is stored under `%ProgramData%\WindowsToolkit` (service baseline, Registry/DNS backups, and the required SMART utility). The app does not write startup, operation, or updater log files. Diagnostic reports are displayed in the app instead of being saved automatically. The service baseline is saved once and is not overwritten by later runs. Registry exports are snapshots; importing an entire snapshot later may overwrite subsequent changes in that registry branch.
 
 ## Build artifact
 GitHub Actions builds a self-contained Windows x64 single-file executable and publishes it as a workflow artifact. The source repository does not contain a prebuilt EXE until the workflow has run successfully.

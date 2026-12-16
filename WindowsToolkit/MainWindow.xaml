@@ -188,15 +188,25 @@
 
             <Border Grid.Column="1" Background="#111C30" BorderBrush="#263650" BorderThickness="1" CornerRadius="14" Padding="22">
                 <Grid>
-                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                    <StackPanel Grid.Row="0" Margin="0,0,0,14">
-                        <TextBlock x:Name="PageTitle" Text="Dashboard" FontSize="23" FontWeight="Bold" Foreground="#F8FAFC"/>
-                        <TextBlock x:Name="PageDescription" Text="Monitor memory and review the busiest processes." Foreground="#94A3B8" Margin="0,5,0,0" FontSize="12"/>
-                        <Border Height="2" Width="54" Background="#F59E0B" HorizontalAlignment="Left" CornerRadius="1" Margin="0,12,0,0"/>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <StackPanel Grid.Row="0" Margin="0,0,0,10">
+                        <TextBlock x:Name="PageTitle" Text="Dashboard" FontSize="22" FontWeight="Bold" Foreground="#F8FAFC"/>
+                        <TextBlock x:Name="PageDescription" Text="Monitor memory and review the busiest processes." Foreground="#94A3B8" Margin="0,4,0,0" FontSize="11"/>
+                        <Border Height="2" Width="48" Background="#F59E0B" HorizontalAlignment="Left" CornerRadius="1" Margin="0,9,0,0"/>
                     </StackPanel>
-                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False">
+                    <Border Grid.Row="1" Background="#1A2940" CornerRadius="8" Padding="10" Margin="0,0,0,8">
+                        <TextBlock x:Name="ActionHint" Text="Choose a tool from the left navigation." TextWrapping="Wrap" Foreground="#C5D2E2" FontSize="11"/>
+                    </Border>
+                    <WrapPanel Grid.Row="2" x:Name="ActionPanel" Margin="0,0,0,8"/>
+                    <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False">
                         <StackPanel>
-                            <Border x:Name="DashboardMeters" Background="#172238" BorderBrush="#2A3A54" BorderThickness="1" CornerRadius="16" Padding="18" Margin="0,0,0,16">
+                            <Border x:Name="DashboardMeters" Background="#172238" BorderBrush="#2A3A54" BorderThickness="1" CornerRadius="14" Padding="14" Margin="0,0,0,12">
                                 <Grid HorizontalAlignment="Stretch">
                                     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
                                     <local:CircularGauge x:Name="MainRamGauge" Label="RAM" ValueText="--%" DetailText="Memory usage" GaugeSize="190" StrokeThickness="13" Accent="#45D6C5" HorizontalAlignment="Center"/>
@@ -204,23 +214,27 @@
                                     <local:CircularGauge x:Name="MainGpuGauge" Grid.Column="2" Label="GPU" ValueText="--%" DetailText="NVIDIA graphics" GaugeSize="190" StrokeThickness="13" Accent="#F59E0B" HorizontalAlignment="Center"/>
                                 </Grid>
                             </Border>
-                            <Border Background="#1A2940" CornerRadius="9" Padding="13" Margin="0,0,0,14">
-                                <TextBlock x:Name="ActionHint" Text="Choose a tool from the left navigation." TextWrapping="Wrap" Foreground="#C5D2E2" FontSize="12"/>
+                            <Border x:Name="ProgressPanel" Visibility="Collapsed" Background="#172238" BorderBrush="#2A3A54" BorderThickness="1" CornerRadius="9" Padding="11" Margin="0,0,0,10">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,7">
+                                        <TextBlock x:Name="ProgressLabel" Text="Ready" Foreground="#EEEEEE" FontSize="11"/>
+                                        <TextBlock x:Name="ProgressPercent" Text="0%" Foreground="#FF9A1F" FontWeight="Bold" DockPanel.Dock="Right"/>
+                                    </DockPanel>
+                                    <ProgressBar x:Name="OperationProgress" Minimum="0" Maximum="100" Value="0" Height="8" Background="#383838" Foreground="#FF8A00" BorderThickness="0"/>
+                                </StackPanel>
                             </Border>
-                            <WrapPanel x:Name="ActionPanel" Margin="0,0,0,10"/>
-                            <Border x:Name="ProgressPanel" Visibility="Collapsed" Background="#172238" BorderBrush="#2A3A54" BorderThickness="1" CornerRadius="10" Padding="13" Margin="0,0,0,12"><StackPanel><DockPanel Margin="0,0,0,8"><TextBlock x:Name="ProgressLabel" Text="Ready" Foreground="#EEEEEE" FontSize="11"/><TextBlock x:Name="ProgressPercent" Text="0%" Foreground="#FF9A1F" FontWeight="Bold" DockPanel.Dock="Right"/></DockPanel><ProgressBar x:Name="OperationProgress" Minimum="0" Maximum="100" Value="0" Height="9" Background="#383838" Foreground="#FF8A00" BorderThickness="0"/></StackPanel></Border>
-                            <DataGrid x:Name="ProcessGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" Visibility="Visible" Height="320" Margin="0,4,0,12">
+                            <DataGrid x:Name="ProcessGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" Visibility="Visible" Height="300" Margin="0,4,0,10">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="PROCESS" Binding="{Binding Name}" Width="*"/>
-                                    <DataGridTextColumn Header="PID" Binding="{Binding Id}" Width="90"/>
-                                    <DataGridTextColumn Header="RAM (MB)" Binding="{Binding RamMb}" Width="120"/>
+                                    <DataGridTextColumn Header="PID" Binding="{Binding Id}" Width="75"/>
+                                    <DataGridTextColumn Header="RAM (MB)" Binding="{Binding RamMb}" Width="100"/>
                                 </DataGrid.Columns>
                             </DataGrid>
-                            <TextBox x:Name="OutputBox" Visibility="Collapsed" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="#111C30" Foreground="#E2E8F0" BorderBrush="#263650" BorderThickness="1" Padding="18" MinHeight="300" FontFamily="Segoe UI" FontSize="13"/>
+                            <TextBox x:Name="OutputBox" Visibility="Collapsed" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="#111C30" Foreground="#E2E8F0" BorderBrush="#263650" BorderThickness="1" Padding="14" MinHeight="180" FontFamily="Segoe UI" FontSize="12"/>
                         </StackPanel>
                     </ScrollViewer>
-                    <Border Grid.Row="2" BorderBrush="#263650" BorderThickness="0,1,0,0" Padding="0,12,0,0" Margin="0,8,0,0">
-                        <TextBlock x:Name="StatusText" Text="Ready" Foreground="#FBBF24" FontSize="11"/>
+                    <Border Grid.Row="4" BorderBrush="#263650" BorderThickness="0,1,0,0" Padding="0,9,0,0" Margin="0,7,0,0">
+                        <TextBlock x:Name="StatusText" Text="Ready" Foreground="#FBBF24" FontSize="10"/>
                     </Border>
                 </Grid>
             </Border>

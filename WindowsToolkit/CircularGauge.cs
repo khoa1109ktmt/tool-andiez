@@ -9,6 +9,7 @@ public sealed class CircularGauge : FrameworkElement
     public static readonly DependencyProperty LabelProperty = DependencyProperty.Register(nameof(Label), typeof(string), typeof(CircularGauge), new FrameworkPropertyMetadata("MONITOR", FrameworkPropertyMetadataOptions.AffectsRender));
     public static readonly DependencyProperty ValueTextProperty = DependencyProperty.Register(nameof(ValueText), typeof(string), typeof(CircularGauge), new FrameworkPropertyMetadata("--", FrameworkPropertyMetadataOptions.AffectsRender));
     public static readonly DependencyProperty DetailTextProperty = DependencyProperty.Register(nameof(DetailText), typeof(string), typeof(CircularGauge), new FrameworkPropertyMetadata("", FrameworkPropertyMetadataOptions.AffectsRender));
+    public static readonly DependencyProperty SecondaryTextProperty = DependencyProperty.Register(nameof(SecondaryText), typeof(string), typeof(CircularGauge), new FrameworkPropertyMetadata("", FrameworkPropertyMetadataOptions.AffectsRender));
     public static readonly DependencyProperty PercentProperty = DependencyProperty.Register(nameof(Percent), typeof(double), typeof(CircularGauge), new FrameworkPropertyMetadata(double.NaN, FrameworkPropertyMetadataOptions.AffectsRender));
     public static readonly DependencyProperty GaugeSizeProperty = DependencyProperty.Register(nameof(GaugeSize), typeof(double), typeof(CircularGauge), new FrameworkPropertyMetadata(150d, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender));
     public static readonly DependencyProperty StrokeThicknessProperty = DependencyProperty.Register(nameof(StrokeThickness), typeof(double), typeof(CircularGauge), new FrameworkPropertyMetadata(10d, FrameworkPropertyMetadataOptions.AffectsRender));
@@ -17,12 +18,13 @@ public sealed class CircularGauge : FrameworkElement
     public string Label { get => (string)GetValue(LabelProperty); set => SetValue(LabelProperty, value); }
     public string ValueText { get => (string)GetValue(ValueTextProperty); set => SetValue(ValueTextProperty, value); }
     public string DetailText { get => (string)GetValue(DetailTextProperty); set => SetValue(DetailTextProperty, value); }
+    public string SecondaryText { get => (string)GetValue(SecondaryTextProperty); set => SetValue(SecondaryTextProperty, value); }
     public double Percent { get => (double)GetValue(PercentProperty); set => SetValue(PercentProperty, value); }
     public double GaugeSize { get => (double)GetValue(GaugeSizeProperty); set => SetValue(GaugeSizeProperty, value); }
     public double StrokeThickness { get => (double)GetValue(StrokeThicknessProperty); set => SetValue(StrokeThicknessProperty, value); }
     public string Accent { get => (string)GetValue(AccentProperty); set => SetValue(AccentProperty, value); }
 
-    protected override Size MeasureOverride(Size availableSize) => new(GaugeSize, GaugeSize + 43);
+    protected override Size MeasureOverride(Size availableSize) => new(GaugeSize, GaugeSize + (string.IsNullOrWhiteSpace(SecondaryText) ? 43 : 59));
 
     protected override void OnRender(DrawingContext dc)
     {
@@ -60,5 +62,13 @@ public sealed class CircularGauge : FrameworkElement
             new Typeface("Segoe UI"), size < 110 ? 8 : 10, new SolidColorBrush(Color.FromRgb(169, 185, 204)), VisualTreeHelper.GetDpi(this).PixelsPerDip)
         { MaxTextWidth = GaugeSize + 24, Trimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Center };
         dc.DrawText(detail, new Point(center.X - detail.Width / 2, size + 9));
+
+        if (!string.IsNullOrWhiteSpace(SecondaryText))
+        {
+            var secondary = new FormattedText(SecondaryText, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+                new Typeface("Segoe UI Semibold"), size < 110 ? 8 : 10, new SolidColorBrush(Color.FromRgb(245, 158, 11)), VisualTreeHelper.GetDpi(this).PixelsPerDip)
+            { MaxTextWidth = GaugeSize + 24, Trimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Center };
+            dc.DrawText(secondary, new Point(center.X - secondary.Width / 2, size + 25));
+        }
     }
 }

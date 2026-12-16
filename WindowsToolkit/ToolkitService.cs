@@ -276,7 +276,7 @@ public sealed class ToolkitService
         try
         {
             var services = RunPowerShell("Get-CimInstance Win32_Service | ForEach-Object { '{0}|{1}|{2}' -f $_.Name,$_.DisplayName,$_.PathName }");
-            foreach (var line in services.Split(new[] { "\\r\\n", "\\n" }, StringSplitOptions.RemoveEmptyEntries))
+            foreach (var line in services.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries))
                 if (CrackToolIndicators.Any(term => line.Contains(term, StringComparison.OrdinalIgnoreCase)))
                     hits.Add("Service: " + line);
         }
@@ -285,7 +285,7 @@ public sealed class ToolkitService
         try
         {
             var tasks = RunPowerShell("Get-ScheduledTask | ForEach-Object { '{0}|{1}|{2}' -f $_.TaskName,$_.TaskPath,($_.Actions | Out-String) }");
-            foreach (var line in tasks.Split(new[] { "\\r\\n", "\\n" }, StringSplitOptions.RemoveEmptyEntries))
+            foreach (var line in tasks.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries))
                 if (CrackToolIndicators.Any(term => line.Contains(term, StringComparison.OrdinalIgnoreCase)))
                     hits.Add("Scheduled task: " + line);
         }
@@ -351,7 +351,7 @@ public sealed class ToolkitService
                         candidates.Add(new CrackLicenseKeyCandidate(product, description, status, lastFive, script, evidenceSummary, false));
                 }
 
-                foreach (var raw in output.Split(new[] { "\\r\\n", "\\n" }, StringSplitOptions.RemoveEmptyEntries))
+                foreach (var raw in output.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries))
                 {
                     var line = raw.Trim();
                     if (line.StartsWith("LICENSE NAME:", StringComparison.OrdinalIgnoreCase))
@@ -372,7 +372,7 @@ public sealed class ToolkitService
 
             // Windows: only propose the currently installed key when Windows reports a non-genuine/notification state.
             var windows = RunPowerShell("$ErrorActionPreference='Stop'; Get-CimInstance SoftwareLicensingProduct | Where-Object { $_.ApplicationId -eq '55c92734-d682-4d71-983e-d6ec3f16059f' -and $_.PartialProductKey -and $_.LicenseStatus -in @(0,4,5) } | ForEach-Object { '{0}|{1}|{2}|{3}' -f $_.Name,$_.Description,$_.LicenseStatus,$_.PartialProductKey }");
-            foreach (var line in windows.Split(new[] { "\\r\\n", "\\n" }, StringSplitOptions.RemoveEmptyEntries))
+            foreach (var line in windows.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries))
             {
                 var parts = line.Split('|');
                 if (parts.Length < 4) continue;
@@ -397,7 +397,7 @@ public sealed class ToolkitService
         if (candidate.IsWindows)
         {
             var query = RunPowerShell("$ErrorActionPreference='Stop'; Get-CimInstance SoftwareLicensingProduct | Where-Object { $_.ApplicationId -eq '55c92734-d682-4d71-983e-d6ec3f16059f' -and $_.PartialProductKey } | ForEach-Object { '{0}|{1}|{2}|{3}' -f $_.Name,$_.Description,$_.LicenseStatus,$_.PartialProductKey }");
-            var stillMatches = query.Split(new[] { "\\r\\n", "\\n" }, StringSplitOptions.RemoveEmptyEntries)
+            var stillMatches = query.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries)
                 .Any(line => { var p = line.Split('|'); return p.Length >= 4 && p[3].Equals(candidate.LastFive, StringComparison.OrdinalIgnoreCase) && p[2] is "0" or "4" or "5"; });
             if (!stillMatches) throw new InvalidOperationException("Windows license state or partial key changed since review. Re-scan; no change was made.");
 
@@ -412,7 +412,7 @@ public sealed class ToolkitService
             throw new InvalidOperationException("The Office licensing script changed or is no longer present. Re-scan; no change was made.");
 
         var current = RunOfficeLicenseCommand(candidate.SourceScript, "/dstatusall", out _);
-        var hasKey = Regex.IsMatch(current, @"Last 5 characters of installed product key:\\s*" + Regex.Escape(candidate.LastFive), RegexOptions.IgnoreCase);
+        var hasKey = Regex.IsMatch(current, @"Last 5 characters of installed product key:\s*" + Regex.Escape(candidate.LastFive), RegexOptions.IgnoreCase);
         var stillInvalid = Regex.IsMatch(current, @"LICENSE STATUS:.*(NOTIFICATIONS|UNLICENSED|NON[- ]?GENUINE)", RegexOptions.IgnoreCase);
         if (!hasKey || !stillInvalid)
             throw new InvalidOperationException("Office key/status no longer matches the reviewed candidate. Re-scan; no change was made.");

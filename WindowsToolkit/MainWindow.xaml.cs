@@ -42,7 +42,7 @@ public partial class MainWindow : Window
         {
             App.WriteLog("Dashboard initialization failed; safe mode enabled", ex);
             SetPage("Dashboard & RAM", "Live system overview • RAM, CPU and NVIDIA GPU telemetry.", "Some startup metrics are unavailable. The app remains open; see the startup log for details.");
-            ShowOutput("Dashboard initialization warning. Windows Toolkit is running in safe mode.\r\n" + ex.Message);
+            ShowOutput("Cảnh báo khi khởi tạo giao diện. Windows Toolkit vẫn đang chạy ở chế độ an toàn.\r\n" + ex.Message);
         }
         _metricsTimer.Tick += async (_, _) => await RefreshLiveMetricsAsync();
         Loaded += async (_, _) => { await RefreshLiveMetricsAsync(); _metricsTimer.Start(); await CheckUpdatesQuietlyAsync(); ShowPendingUpdateNotice(); };
@@ -261,7 +261,7 @@ public partial class MainWindow : Window
         OutputBox.Text = "Preparing drive optimization...";
         OperationProgress.Value = 0;
         ProgressPercent.Text = "0%";
-        ProgressLabel.Text = "Starting...";
+        ProgressLabel.Text = "Đang bắt đầu...";
         try
         {
             var progress = new Progress<string>(message =>
@@ -280,7 +280,7 @@ public partial class MainWindow : Window
             var result = await _tools.OptimizeDrivesAsync(progress);
             ShowOutput(result);
         }
-        catch (Exception ex) { ShowOutput("DRIVE OPTIMIZATION FAILED\r\n" + ex.Message); }
+        catch (Exception ex) { ShowOutput("TỐI ƯU Ổ ĐĨA KHÔNG THÀNH CÔNG\r\n" + ex.Message); }
         finally { RefreshDashboard(); }
     }
 
@@ -289,21 +289,21 @@ public partial class MainWindow : Window
         var candidates = _tools.GetRamOptimizationCandidates();
         if (candidates.Count == 0)
         {
-            ShowOutput("No eligible visible applications using at least 150 MB of RAM were found. No processes were changed.");
+            ShowOutput("Không tìm thấy ứng dụng đang hiển thị phù hợp (mức sử dụng từ 150 MB RAM). Không có tiến trình nào bị thay đổi.");
             RefreshDashboard();
             return;
         }
 
-        var report = new System.Text.StringBuilder("APPS USING THE MOST RAM (eligible visible user apps)\r\n");
+        var report = new System.Text.StringBuilder("CÁC ỨNG DỤNG ĐANG DÙNG NHIỀU RAM\r\n");
         foreach (var app in candidates)
             report.AppendLine($"{app.Name} | PID {app.Id} | {app.RamMb:0} MB | {app.WindowTitle}");
-        report.AppendLine("\r\nChoose Yes for each app you are not using. No app will be force-terminated. Save your work first.");
+        report.AppendLine("\r\nChọn Có với ứng dụng bạn không sử dụng. Ứng dụng sẽ không bị buộc tắt. Hãy lưu công việc trước.");
         var closed = new System.Text.StringBuilder();
         foreach (var app in candidates)
         {
             var answer = MessageBox.Show(
-                $"Close this application gracefully?\r\n\r\n{app.Name}\r\nRAM: {app.RamMb:0} MB\r\nWindow: {app.WindowTitle}\r\n\r\nChoose No if you are using it or have unsaved work.",
-                "Windows Toolkit • RAM Optimization",
+                $"Bạn có muốn yêu cầu đóng ứng dụng bình thường?\r\n\r\n{app.Name}\r\nRAM: {app.RamMb:0} MB\r\nCửa sổ: {app.WindowTitle}\r\n\r\nChọn Không nếu bạn đang sử dụng hoặc còn dữ liệu chưa lưu.",
+                "Windows Toolkit • Tối ưu RAM",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Question);
             if (answer != MessageBoxResult.Yes) continue;
@@ -311,8 +311,8 @@ public partial class MainWindow : Window
             closed.AppendLine(result);
         }
 
-        ShowOutput(report + "\r\nRESULTS\r\n" + (closed.Length == 0 ? "No applications were closed." : closed.ToString()) +
-                   "\r\nWindows manages standby/cache memory automatically. A lower RAM percentage is not always better; do not close apps you need.");
+        ShowOutput(report + "\r\nRESULTS\r\n" + (closed.Length == 0 ? "Không có ứng dụng nào được đóng." : closed.ToString()) +
+                   "\r\nWindows tự quản lý bộ nhớ chờ/cache. Mức RAM thấp hơn không phải lúc nào cũng tốt hơn; không đóng ứng dụng bạn đang cần.");
         RefreshDashboard();
     }
     private void RefreshDashboard()
@@ -327,7 +327,7 @@ public partial class MainWindow : Window
         UpdateGauge(MainSsdGauge, _cachedDiskSnapshot.HealthAvailable ? _cachedDiskSnapshot.Health : double.NaN, _cachedDiskSnapshot.ValueText, _cachedDiskSnapshot.Detail);
         MiniSsdGauge.Label = MainSsdGauge.Label = _cachedDiskSnapshot.Label + " HEALTH";
         ProcessGrid.Visibility = Visibility.Collapsed;
-        StatusText.Text = "Snapshot updated • " + DateTime.Now.ToString("HH:mm:ss");
+        StatusText.Text = "Đã cập nhật thông số • " + DateTime.Now.ToString("HH:mm:ss");
     }
     private static void UpdateGauge(CircularGauge gauge, double percent, string value, string detail)
     {
@@ -373,7 +373,7 @@ public partial class MainWindow : Window
             {
                                     }
         }
-        catch (Exception ex) { StatusText.Text = "Live monitor: " + ex.Message; }
+        catch (Exception ex) { StatusText.Text = "Lỗi theo dõi trực tiếp: " + ex.Message; }
         finally { _metricsRefreshing = false; }
     }
 
@@ -451,7 +451,7 @@ public partial class MainWindow : Window
             if (!Confirm("Cấu hình DNS Google cho tất cả card mạng vật lý đang kết nối?\r\n\r\nIPv4: 8.8.8.8 / 8.8.4.4\r\nIPv6: 2001:4860:4860::8888 / 2001:4860:4860::8844\r\n\r\nWindows Toolkit sẽ lưu DNS hiện tại trước khi thay đổi. Cần quyền Administrator."))
                 return;
             try { ShowOutput(await _tools.ConfigureGoogleDnsAsync()); }
-            catch (Exception ex) { ShowOutput("DNS CONFIGURATION FAILED\r\n" + ex.Message); }
+            catch (Exception ex) { ShowOutput("CẤU HÌNH DNS KHÔNG THÀNH CÔNG\r\n" + ex.Message); }
         });
     }
     private void Repair_Click(object s, RoutedEventArgs e)
@@ -568,11 +568,11 @@ public partial class MainWindow : Window
             var url = driverService.GetManufacturerSupportUrl();
             if (string.IsNullOrWhiteSpace(url))
             {
-                ShowOutput("Could not identify the PC manufacturer. Open Windows Optional Updates or visit the manufacturer's official support website manually.");
+                ShowOutput("Không xác định được nhà sản xuất máy tính. Hãy mở Windows Update tùy chọn hoặc truy cập trang hỗ trợ chính thức của hãng.");
                 return;
             }
             Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
-            ShowOutput("Official manufacturer support page opened. Search using the PC model or serial number, then download the matching driver for this Windows version. Review the release notes before installing.");
+            ShowOutput("Đã mở trang hỗ trợ chính hãng. Hãy tìm theo model máy, tải đúng trình điều khiển cho phiên bản Windows này và đọc ghi chú trước khi cài đặt.");
         });
         AddAction("Mở Windows Update tùy chọn", () => Process.Start(new ProcessStartInfo("ms-settings:windowsupdate-optionalupdates") { UseShellExecute = true }));
     }

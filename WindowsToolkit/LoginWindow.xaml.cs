@@ -74,6 +74,7 @@ public partial class LoginWindow : Window
         }
 
         SetBusy(true);
+        await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Render);
         var progress = new Progress<AuthProgress>(p =>
         {
             LoginProgress.Value = p.Percent;
@@ -132,6 +133,7 @@ public partial class LoginWindow : Window
     {
         _busy = busy;
         ProgressPanel.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        ActionButtonsPanel.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
         // Keep the processing view minimal: account fields and live progress only.
         BrandText.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
         HeadingText.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
@@ -140,9 +142,6 @@ public partial class LoginWindow : Window
         ConfirmPasswordPanel.Visibility = busy || !_registerMode ? Visibility.Collapsed : Visibility.Visible;
         RememberDeviceCheck.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
         StatusText.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
-        SubmitButton.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
-        ForgotButton.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
-        ModeButton.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
         FooterText.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
         EmailInput.IsEnabled = !busy;
         PasswordInput.IsEnabled = !busy;

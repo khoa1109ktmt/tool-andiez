@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Windows Toolkit" Height="820" Width="1280" MinHeight="700" MinWidth="1050"
-        WindowStartupLocation="CenterScreen" Background="#0B1020"
+        WindowStartupLocation="CenterScreen" Background="#050505"
         Foreground="#F8FAFC" FontFamily="Segoe UI">
     <Window.Resources>
         <SolidColorBrush x:Key="Panel" Color="#202B43"/>
@@ -10,9 +10,9 @@
         <SolidColorBrush x:Key="TextMuted" Color="#94A3B8"/>
         <SolidColorBrush x:Key="Accent" Color="#F59E0B"/>
         <Style TargetType="Button">
-            <Setter Property="Foreground" Value="#F8FAFC"/>
-            <Setter Property="Background" Value="#263650"/>
-            <Setter Property="BorderBrush" Value="#344761"/>
+            <Setter Property="Foreground" Value="#171717"/>
+            <Setter Property="Background" Value="#E87900"/>
+            <Setter Property="BorderBrush" Value="#FFAA33"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="14,10"/>
             <Setter Property="Margin" Value="0,0,0,9"/>
@@ -31,8 +31,8 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="ButtonBorder" Property="Background" Value="#344B6C"/>
-                                <Setter TargetName="ButtonBorder" Property="BorderBrush" Value="#F59E0B"/>
+                                <Setter TargetName="ButtonBorder" Property="Background" Value="#FFAA33"/>
+                                <Setter TargetName="ButtonBorder" Property="BorderBrush" Value="#FFD08A"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.78"/>
@@ -46,7 +46,7 @@
             </Setter>
         </Style>
         <Style x:Key="NavButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Background" Value="#172238"/>
+            <Setter Property="Background" Value="#E87900"/>
             <Setter Property="BorderBrush" Value="#263650"/>
             <Setter Property="HorizontalContentAlignment" Value="Left"/>
             <Setter Property="Padding" Value="15,12"/>
@@ -119,7 +119,7 @@
         <!-- Fixed navigation on the left; only the work area on the right scrolls. -->
         <Grid Grid.Row="2">
             <Grid.ColumnDefinitions><ColumnDefinition Width="250"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-            <Border Grid.Column="0" Background="#111C30" BorderBrush="#263650" BorderThickness="1" CornerRadius="14" Padding="13" Margin="0,0,14,0">
+            <Border Grid.Column="0" Background="#111111" BorderBrush="#333333" BorderThickness="1" CornerRadius="14" Padding="13" Margin="0,0,14,0">
                 <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <StackPanel Grid.Row="0" Margin="7,5,7,14">
@@ -137,6 +137,7 @@
                             <Button Style="{StaticResource NavButton}" Content="↺   Restore Center" Click="Restore_Click"/>
                             <Button Style="{StaticResource NavButton}" Content="◉   CPU Safe Check" Click="CpuFix_Click"/>
                             <Button Style="{StaticResource NavButton}" Content="⬇   Update Center" Click="Update_Click"/>
+                            <Button Style="{StaticResource NavButton}" Content="▤   Disk Health &amp; Optimize" Click="Disk_Click"/>
                         </StackPanel>
                     </ScrollViewer>
                     <Border Grid.Row="2" Background="#1B2B43" CornerRadius="9" Padding="10" Margin="2,12,2,1">
@@ -162,6 +163,7 @@
                                 <TextBlock x:Name="ActionHint" Text="Choose a tool from the left navigation." TextWrapping="Wrap" Foreground="#C5D2E2" FontSize="12"/>
                             </Border>
                             <WrapPanel x:Name="ActionPanel" Margin="0,0,0,10"/>
+                            <Border x:Name="ProgressPanel" Visibility="Collapsed" Background="#202020" BorderBrush="#444444" BorderThickness="1" CornerRadius="10" Padding="13" Margin="0,0,0,12"><StackPanel><DockPanel Margin="0,0,0,8"><TextBlock x:Name="ProgressLabel" Text="Ready" Foreground="#EEEEEE" FontSize="11"/><TextBlock x:Name="ProgressPercent" Text="0%" Foreground="#FF9A1F" FontWeight="Bold" DockPanel.Dock="Right"/></DockPanel><ProgressBar x:Name="OperationProgress" Minimum="0" Maximum="100" Value="0" Height="9" Background="#383838" Foreground="#FF8A00" BorderThickness="0"/></StackPanel></Border>
                             <DataGrid x:Name="ProcessGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" Visibility="Visible" Height="320" Margin="0,4,0,12">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="PROCESS" Binding="{Binding Name}" Width="*"/>
@@ -169,7 +171,7 @@
                                     <DataGridTextColumn Header="RAM (MB)" Binding="{Binding RamMb}" Width="120"/>
                                 </DataGrid.Columns>
                             </DataGrid>
-                            <TextBox x:Name="OutputBox" Visibility="Collapsed" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="#0B1424" Foreground="#D6E2F0" BorderBrush="#2A3A54" BorderThickness="1" Padding="15" MinHeight="280" FontFamily="Consolas" FontSize="12"/>
+                            <TextBox x:Name="OutputBox" Visibility="Collapsed" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="#080808" Foreground="#D6E2F0" BorderBrush="#2A3A54" BorderThickness="1" Padding="15" MinHeight="280" FontFamily="Consolas" FontSize="12"/>
                         </StackPanel>
                     </ScrollViewer>
                     <Border Grid.Row="2" BorderBrush="#263650" BorderThickness="0,1,0,0" Padding="0,12,0,0" Margin="0,8,0,0">

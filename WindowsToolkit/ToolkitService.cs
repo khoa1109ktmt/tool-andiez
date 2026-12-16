@@ -318,19 +318,25 @@ public sealed class ToolkitService
 
     private static bool OfficeKeyStillInvalid(string output, string lastFive)
     {
-        string status = "";
+        string status = "", description = "";
         foreach (var raw in output.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries))
         {
             var line = raw.Trim();
             if (line.StartsWith("LICENSE NAME:", StringComparison.OrdinalIgnoreCase))
+            {
                 status = "";
+                description = "";
+            }
+            else if (line.StartsWith("LICENSE DESCRIPTION:", StringComparison.OrdinalIgnoreCase))
+                description = line["LICENSE DESCRIPTION:".Length..].Trim();
             else if (line.StartsWith("LICENSE STATUS:", StringComparison.OrdinalIgnoreCase))
                 status = line["LICENSE STATUS:".Length..].Trim();
             else if (line.StartsWith("Last 5 characters of installed product key:", StringComparison.OrdinalIgnoreCase))
             {
                 var suffix = line[(line.IndexOf(':') + 1)..].Trim();
-                if (suffix.Equals(lastFive, StringComparison.OrdinalIgnoreCase))
-                    return Regex.IsMatch(status, @"NOTIFICATIONS|UNLICENSED|NON[- ]?GENUINE", RegexOptions.IgnoreCase);
+                if (!suffix.Equals(lastFive, StringComparison.OrdinalIgnoreCase)) continue;
+                var invalid = Regex.IsMatch(status, @"NOTIFICATIONS|UNLICENSED|NON[- ]?GENUINE", RegexOptions.IgnoreCase);
+                return invalid || (IsKmsClientChannel(description) && Regex.IsMatch(status, @"LICENSED", RegexOptions.IgnoreCase));
             }
         }
         return false;
@@ -373,72 +379,90 @@ public sealed class ToolkitService
 
     public CrackLicenseKeyReview GetCrackKeyRemovalReview()
     {
-        var evidence = FindKnownCrackToolIndicators();
+        // Do not require a running crack utility: many activators exit after setting a KMS client key.
+        // KMS/Volume is a review signal, NOT proof of unauthorized use.
+        var indicators = FindKnownCrackToolIndicators();
+        var evidenceSummary = indicators.Count == 0
+            ? "Không tìm thấy tiến trình/dịch vụ/tác vụ của công cụ kích hoạt đã biết."
+            : "Known activation-tool indicators:" + Environment.NewLine + string.Join(Environment.NewLine, indicators);
         var candidates = new List<CrackLicenseKeyCandidate>();
-        var evidenceSummary = evidence.Count == 0
-            ? "Không phát hiện process/service/task có tên trùng công cụ crack đã biết."
-            : string.Join(Environment.NewLine, evidence);
 
-        // Office: only propose a key when its own OSPP status is invalid AND a separate known crack-tool indicator exists.
-        if (evidence.Count > 0)
+        foreach (var script in FindOfficeLicenseScripts())
         {
-            foreach (var script in FindOfficeLicenseScripts())
+            var output = RunOfficeLicenseCommand(script, "/dstatusall", out _);
+            string product = "", description = "", status = "", lastFive = "";
+            void AddCurrent()
             {
-                var output = RunOfficeLicenseCommand(script, "/dstatusall", out _);
-                string product = "", description = "", status = "", lastFive = "";
-                void AddCurrent()
-                {
-                    if (string.IsNullOrWhiteSpace(lastFive)) return;
-                    var invalid = Regex.IsMatch(status, @"NOTIFICATIONS|UNLICENSED|NON[- ]?GENUINE", RegexOptions.IgnoreCase);
-                    if (invalid)
-                        candidates.Add(new CrackLicenseKeyCandidate(product, description, status, lastFive, script, evidenceSummary, false));
-                }
+                if (string.IsNullOrWhiteSpace(lastFive)) return;
+                var invalid = Regex.IsMatch(status, @"NOTIFICATIONS|UNLICENSED|NON[- ]?GENUINE", RegexOptions.IgnoreCase);
+                var kmsClient = IsKmsClientChannel(description) || IsKmsClientChannel(product);
+                if (!invalid && !kmsClient) return;
 
-                foreach (var raw in output.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries))
-                {
-                    var line = raw.Trim();
-                    if (line.StartsWith("LICENSE NAME:", StringComparison.OrdinalIgnoreCase))
-                    {
-                        AddCurrent();
-                        product = line["LICENSE NAME:".Length..].Trim();
-                        description = ""; status = ""; lastFive = "";
-                    }
-                    else if (line.StartsWith("LICENSE DESCRIPTION:", StringComparison.OrdinalIgnoreCase))
-                        description = line["LICENSE DESCRIPTION:".Length..].Trim();
-                    else if (line.StartsWith("LICENSE STATUS:", StringComparison.OrdinalIgnoreCase))
-                        status = line["LICENSE STATUS:".Length..].Trim();
-                    else if (line.StartsWith("Last 5 characters of installed product key:", StringComparison.OrdinalIgnoreCase))
-                        lastFive = line[(line.IndexOf(':') + 1)..].Trim();
-                }
-                AddCurrent();
+                var evidence = kmsClient
+                    ? evidenceSummary + Environment.NewLine + "KMS/Volume client channel detected. This alone does NOT prove a crack; verify that this is not an organization/school license."
+                    : evidenceSummary + Environment.NewLine + "Office reports a non-licensed/notification state.";
+                var displayStatus = kmsClient && !invalid
+                    ? status + " (KMS/Volume client — authorization needs review)"
+                    : status;
+                candidates.Add(new CrackLicenseKeyCandidate(product, description, displayStatus, lastFive, script, evidence, false));
             }
 
-            // Windows: use slmgr /dlv so the suffix shown is for the currently installed Windows key.
-            var windowsScript = Path.Combine(Environment.SystemDirectory, "slmgr.vbs");
-            if (File.Exists(windowsScript))
+            foreach (var raw in output.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries))
             {
-                var windows = RunOfficeLicenseCommand(windowsScript, "/dlv", out _);
-                var keyMatch = Regex.Match(windows, @"Partial Product Key:\s*([A-Z0-9]{5})", RegexOptions.IgnoreCase);
-                var statusMatch = Regex.Match(windows, @"License Status:\s*([^\r\n]+)", RegexOptions.IgnoreCase);
-                var nameMatch = Regex.Match(windows, @"Name:\s*([^\r\n]+)", RegexOptions.IgnoreCase);
-                var descriptionMatch = Regex.Match(windows, @"Description:\s*([^\r\n]+)", RegexOptions.IgnoreCase);
-                var windowsStatus = statusMatch.Success ? statusMatch.Groups[1].Value.Trim() : "";
-                if (keyMatch.Success && Regex.IsMatch(windowsStatus, @"NOTIFICATION|UNLICENSED|NON[- ]?GENUINE", RegexOptions.IgnoreCase))
+                var line = raw.Trim();
+                if (line.StartsWith("LICENSE NAME:", StringComparison.OrdinalIgnoreCase))
                 {
-                    candidates.Add(new CrackLicenseKeyCandidate(
-                        nameMatch.Success ? nameMatch.Groups[1].Value.Trim() : "Windows",
-                        descriptionMatch.Success ? descriptionMatch.Groups[1].Value.Trim() : "Windows Software Protection Platform",
-                        windowsStatus,
-                        keyMatch.Groups[1].Value.ToUpperInvariant(),
-                        windowsScript,
-                        evidenceSummary,
-                        true));
+                    AddCurrent();
+                    product = line["LICENSE NAME:".Length..].Trim();
+                    description = ""; status = ""; lastFive = "";
                 }
+                else if (line.StartsWith("LICENSE DESCRIPTION:", StringComparison.OrdinalIgnoreCase))
+                    description = line["LICENSE DESCRIPTION:".Length..].Trim();
+                else if (line.StartsWith("LICENSE STATUS:", StringComparison.OrdinalIgnoreCase))
+                    status = line["LICENSE STATUS:".Length..].Trim();
+                else if (line.StartsWith("Last 5 characters of installed product key:", StringComparison.OrdinalIgnoreCase))
+                    lastFive = line[(line.IndexOf(':') + 1)..].Trim();
+            }
+            AddCurrent();
+        }
+
+        // Always inspect Windows independently of crack-tool process/service indicators.
+        var windowsScript = Path.Combine(Environment.SystemDirectory, "slmgr.vbs");
+        if (File.Exists(windowsScript))
+        {
+            var windows = RunOfficeLicenseCommand(windowsScript, "/dlv", out _);
+            var keyMatch = Regex.Match(windows, @"Partial Product Key:\s*([A-Z0-9]{5})", RegexOptions.IgnoreCase);
+            var statusMatch = Regex.Match(windows, @"License Status:\s*([^\r\n]+)", RegexOptions.IgnoreCase);
+            var nameMatch = Regex.Match(windows, @"Name:\s*([^\r\n]+)", RegexOptions.IgnoreCase);
+            var descriptionMatch = Regex.Match(windows, @"Description:\s*([^\r\n]+)", RegexOptions.IgnoreCase);
+            var windowsStatus = statusMatch.Success ? statusMatch.Groups[1].Value.Trim() : "";
+            var windowsDescription = descriptionMatch.Success ? descriptionMatch.Groups[1].Value.Trim() : "";
+            var invalid = Regex.IsMatch(windowsStatus, @"NOTIFICATION|UNLICENSED|NON[- ]?GENUINE", RegexOptions.IgnoreCase);
+            var kmsClient = IsKmsClientChannel(windowsDescription);
+            if (keyMatch.Success && (invalid || kmsClient))
+            {
+                var evidence = kmsClient
+                    ? evidenceSummary + Environment.NewLine + "KMS/Volume client channel detected. This alone does NOT prove a crack; verify that this is not an organization/school license."
+                    : evidenceSummary + Environment.NewLine + "Windows reports a non-licensed/notification state.";
+                var displayStatus = kmsClient && !invalid
+                    ? windowsStatus + " (KMS/Volume client — authorization needs review)"
+                    : windowsStatus;
+                candidates.Add(new CrackLicenseKeyCandidate(
+                    nameMatch.Success ? nameMatch.Groups[1].Value.Trim() : "Windows",
+                    windowsDescription,
+                    displayStatus,
+                    keyMatch.Groups[1].Value.ToUpperInvariant(),
+                    windowsScript,
+                    evidence,
+                    true));
             }
         }
 
         return new CrackLicenseKeyReview(candidates, evidenceSummary);
     }
+
+    private static bool IsKmsClientChannel(string value) =>
+        Regex.IsMatch(value ?? "", @"VOLUME[_ ]?KMSCLIENT|KMSCLIENT", RegexOptions.IgnoreCase);
 
     public string RemoveCrackLicenseKey(CrackLicenseKeyCandidate candidate)
     {
@@ -446,9 +470,8 @@ public sealed class ToolkitService
         if (candidate.LastFive.Length != 5 || candidate.LastFive.Any(ch => !char.IsLetterOrDigit(ch)))
             throw new InvalidOperationException("The partial product key is invalid; no change was made.");
 
-        var currentEvidence = FindKnownCrackToolIndicators();
-        if (currentEvidence.Count == 0)
-            throw new InvalidOperationException("Known crack-tool indicators are no longer present. Re-scan before removal; no change was made.");
+        // The current license record is revalidated below. A crack utility may already have exited,
+        // so its process/service presence is not a prerequisite for reviewing an installed KMS key.
 
         if (candidate.IsWindows)
         {
@@ -456,9 +479,14 @@ public sealed class ToolkitService
             var currentWindows = RunOfficeLicenseCommand(script, "/dlv", out _);
             var currentKey = Regex.Match(currentWindows, @"Partial Product Key:\s*([A-Z0-9]{5})", RegexOptions.IgnoreCase);
             var currentStatus = Regex.Match(currentWindows, @"License Status:\s*([^\r\n]+)", RegexOptions.IgnoreCase);
+            var currentDescription = Regex.Match(currentWindows, @"Description:\s*([^\r\n]+)", RegexOptions.IgnoreCase);
+            var currentState = currentStatus.Success ? currentStatus.Groups[1].Value : "";
+            var currentChannel = currentDescription.Success ? currentDescription.Groups[1].Value : "";
+            var invalidState = Regex.IsMatch(currentState, @"NOTIFICATION|UNLICENSED|NON[- ]?GENUINE", RegexOptions.IgnoreCase);
+            var licensedKms = IsKmsClientChannel(currentChannel) && Regex.IsMatch(currentState, @"LICENSED", RegexOptions.IgnoreCase);
             if (!currentKey.Success || !currentKey.Groups[1].Value.Equals(candidate.LastFive, StringComparison.OrdinalIgnoreCase) ||
-                !currentStatus.Success || !Regex.IsMatch(currentStatus.Groups[1].Value, @"NOTIFICATION|UNLICENSED|NON[- ]?GENUINE", RegexOptions.IgnoreCase))
-                throw new InvalidOperationException("Windows current key or activation state changed since review. Re-scan; no change was made.");
+                !(invalidState || licensedKms))
+                throw new InvalidOperationException("Windows key suffix or reviewable activation channel no longer matches. Re-scan; no change was made.");
 
             var output = RunOfficeLicenseCommand(script, "/upk", out var exitCode);
             Log($"Windows product key uninstall requested for partial key *****-{candidate.LastFive}; exit {exitCode}.");

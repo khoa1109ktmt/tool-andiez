@@ -60,6 +60,9 @@
                 <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
                     <Setter Property="Foreground" Value="#FFFFFF"/>
                 </DataTrigger>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}" Value="Active">
+                    <Setter Property="Foreground" Value="#172033"/>
+                </DataTrigger>
             </Style.Triggers>
         </Style>
         <Style x:Key="NavButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
@@ -121,6 +124,11 @@
                                     </BeginStoryboard>
                                 </Trigger.ExitActions>
                             </Trigger>
+                            <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Value="Active">
+                                <Setter TargetName="NavBorder" Property="Background" Value="#F59E0B"/>
+                                <Setter TargetName="NavBorder" Property="BorderBrush" Value="#FDBA74"/>
+                                <Setter TargetName="NavAccentLine" Property="Opacity" Value="0"/>
+                            </DataTrigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Trigger.EnterActions>
                                     <BeginStoryboard HandoffBehavior="SnapshotAndReplace">
@@ -274,19 +282,19 @@
                     </StackPanel>
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False">
                         <StackPanel>
-                            <Button Style="{StaticResource NavButton}" Click="Dashboard_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="DASH" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Dashboard &amp; RAM" FontSize="9" Opacity="0.78"/></StackPanel></Button>
-                            <Button Style="{StaticResource NavButton}" Click="Services_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="SVC" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Services Manager" FontSize="9" Opacity="0.78"/></StackPanel></Button>
-                            <Button Style="{StaticResource NavButton}" Click="Cleaner_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="JCC" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Junk &amp; Cache Cleaner" FontSize="9" Opacity="0.78"/></StackPanel></Button>
-                            <Button Style="{StaticResource NavButton}" Click="Gaming_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="GFX" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Gaming &amp; Graphics" FontSize="9" Opacity="0.78"/></StackPanel></Button>
-                            <Button Style="{StaticResource NavButton}" Click="Network_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="NET" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Network Diagnostics" FontSize="9" Opacity="0.78"/></StackPanel></Button>
-                            <Button Style="{StaticResource NavButton}" Click="Repair_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="WREP" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Windows Repair" FontSize="9" Opacity="0.78"/></StackPanel></Button>
-                            <Button Style="{StaticResource NavButton}" Click="Restore_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="REST" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Restore Center" FontSize="9" Opacity="0.78"/></StackPanel></Button>
-                            <Button Style="{StaticResource NavButton}" Click="CpuFix_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="CPU" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="CPU Safe Check" FontSize="9" Opacity="0.78"/></StackPanel></Button>
-                            <Button Style="{StaticResource NavButton}" Click="Disk_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="DISK" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Disk Health &amp; Optimize" FontSize="9" Opacity="0.78"/></StackPanel></Button>
-                            <Button Style="{StaticResource NavButton}" Click="License_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="SEC" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="License &amp; Security Check" FontSize="9" Opacity="0.78"/></StackPanel></Button>
-                            <Button Style="{StaticResource NavButton}" Click="Drivers_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="DRV" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Driver Scanner" FontSize="9" Opacity="0.78"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Dashboard_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="DASH" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Dashboard &amp; RAM" FontSize="9" Opacity="0.78"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Services_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="SVC" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Services Manager" FontSize="9" Opacity="0.78"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Cleaner_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="JCC" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Junk &amp; Cache Cleaner" FontSize="9" Opacity="0.78"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Gaming_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="GFX" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Gaming &amp; Graphics" FontSize="9" Opacity="0.78"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Network_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="NET" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Network Diagnostics" FontSize="9" Opacity="0.78"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Repair_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="WREP" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Windows Repair" FontSize="9" Opacity="0.78"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Restore_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="REST" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Restore Center" FontSize="9" Opacity="0.78"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="CpuFix_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="CPU" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="CPU Safe Check" FontSize="9" Opacity="0.78"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Disk_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="DISK" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Disk Health &amp; Optimize" FontSize="9" Opacity="0.78"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="License_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="SEC" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="License &amp; Security Check" FontSize="9" Opacity="0.78"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Drivers_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="DRV" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Driver Scanner" FontSize="9" Opacity="0.78"/></StackPanel></Button>
                             <Separator Background="#334155" Margin="4,8,4,8"/>
-                            <Button Style="{StaticResource NavButton}" Click="Update_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="UPDATE" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Update Center" FontSize="9" Opacity="0.78"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Update_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="UPDATE" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Update Center" FontSize="9" Opacity="0.78"/></StackPanel></Button>
                         </StackPanel>
                     </ScrollViewer>
                     <Border Grid.Row="2" Background="#26364B" CornerRadius="9" Padding="10" Margin="2,12,2,1">

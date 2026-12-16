@@ -237,6 +237,159 @@ public sealed class ToolkitService
         EnsureData(); var file = Path.Combine(DataDir, $"{label}_{DateTime.Now:yyyyMMdd_HHmmss}.reg");
         Run("reg.exe", $"export \"{key}\" \"{file}\" /y"); Log($"Registry backup created: {file}");
     }
+    private static string RunPowerShell(string command, int timeoutMs = 60000)
+    {
+        var psi = new ProcessStartInfo("powershell.exe")
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        psi.ArgumentList.Add("-NoProfile");
+        psi.ArgumentList.Add("-ExecutionPolicy");
+        psi.ArgumentList.Add("Bypass");
+        psi.ArgumentList.Add("-Command");
+        psi.ArgumentList.Add(command);
+        using var process = Process.Start(psi) ?? throw new InvalidOperationException("Could not start PowerShell.");
+        var outputTask = process.StandardOutput.ReadToEndAsync();
+        var errorTask = process.StandardError.ReadToEndAsync();
+        if (!process.WaitForExit(timeoutMs))
+        {
+            process.Kill(true);
+            throw new TimeoutException("Disk health query timed out.");
+        }
+        var output = outputTask.GetAwaiter().GetResult();
+        var error = errorTask.GetAwaiter().GetResult();
+        Log($"PowerShell disk query completed (exit {process.ExitCode}).");
+        return output + (string.IsNullOrWhiteSpace(error) ? "" : Environment.NewLine + error);
+    }
+
+    public string GetDiskHealthReport()
+    {
+        var report = new StringBuilder($"DISK HEALTH REPORT • {DateTime.Now:yyyy-MM-dd HH:mm:ss}\r\n\r\n");
+        string physical;
+        try
+        {
+            physical = RunPowerShell("$ErrorActionPreference='Stop'; Get-PhysicalDisk | ForEach-Object { $ops=($_.OperationalStatus -join ','); '{0}|{1}|{2}|{3}|{4:N1}' -f $_.FriendlyName,$_.MediaType,$_.HealthStatus,$ops,($_.Size/1GB) }");
+        }
+        catch (Exception ex)
+        {
+            physical = "Physical disk health query unavailable: " + ex.Message;
+        }
+
+        var found = false;
+        foreach (var line in physical.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var parts = line.Split('|');
+            if (parts.Length < 5) continue;
+            found = true;
+            report.AppendLine($"Disk: {parts[0]}\r\nType: {parts[1]}\r\nHealth: {parts[2]}\r\nOperational status: {parts[3]}\r\nCapacity: {parts[4]} GB\r\n");
+        }
+
+        if (!found)
+        {
+            report.AppendLine("Windows Storage Management did not return physical disk health data.");
+            report.AppendLine("Basic Windows disk status:");
+            try
+            {
+                report.AppendLine(RunPowerShell("Get-CimInstance Win32_DiskDrive | ForEach-Object { '{0}|{1}|{2}|{3:N1} GB' -f $_.Model,$_.Status,$_.MediaType,($_.Size/1GB) }"));
+            }
+            catch (Exception ex) { report.AppendLine("Fallback query failed: " + ex.Message); }
+        }
+
+        report.AppendLine("\r\nVOLUME CAPACITY");
+        foreach (var drive in DriveInfo.GetDrives().Where(d => d.IsReady && d.DriveType == DriveType.Fixed))
+        {
+            try
+            {
+                var used = drive.TotalSize - drive.AvailableFreeSpace;
+                report.AppendLine($"{drive.Name} {drive.VolumeLabel} | {drive.DriveFormat} | Used {used / 1e9:0.0} GB / {drive.TotalSize / 1e9:0.0} GB | Free {drive.AvailableFreeSpace / 1e9:0.0} GB");
+            }
+            catch { }
+        }
+        report.AppendLine("\r\nNOTE: HealthStatus is the status exposed by Windows and the storage controller; it is not a complete SMART diagnostic. If a disk reports Warning, Unhealthy, Predictive Failure or I/O errors, back up important files promptly.");
+        EnsureData();
+        var file = Path.Combine(DataDir, $"DiskHealth_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
+        File.WriteAllText(file, report.ToString());
+        Log("Disk health report generated.");
+        report.AppendLine($"\r\nReport saved to: {file}");
+        return report.ToString();
+    }
+
+    public async Task<string> OptimizeDrivesAsync(IProgress<string>? progress = null)
+    {
+        RequireAdmin();
+        var drives = DriveInfo.GetDrives()
+            .Where(d => d.IsReady && d.DriveType == DriveType.Fixed)
+            .Select(d => d.Name.TrimEnd('\\'))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (drives.Count == 0) return "No ready fixed drives were found.";
+
+        var report = new StringBuilder($"WINDOWS DRIVE OPTIMIZATION • {DateTime.Now:yyyy-MM-dd HH:mm:ss}\r\n");
+        for (var index = 0; index < drives.Count; index++)
+        {
+            var drive = drives[index];
+            var rangeStart = index * 100 / drives.Count;
+            var rangeEnd = (index + 1) * 100 / drives.Count;
+            progress?.Report($"{rangeStart}|Preparing drive {drive}...");
+            report.AppendLine($"\r\n===== {drive} =====");
+
+            var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "defrag.exe"))
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            };
+            psi.ArgumentList.Add(drive);
+            psi.ArgumentList.Add("/O");
+            psi.ArgumentList.Add("/U");
+            psi.ArgumentList.Add("/V");
+
+            using var process = Process.Start(psi) ?? throw new InvalidOperationException("Windows could not start the drive optimization tool.");
+            var stdout = new StringBuilder();
+            var stderr = new StringBuilder();
+            var readOutput = Task.Run(async () =>
+            {
+                while (await process.StandardOutput.ReadLineAsync() is { } line)
+                {
+                    lock (stdout) stdout.AppendLine(line);
+                    var match = Regex.Match(line, @"(\d{1,3})\s*%");
+                    if (match.Success && int.TryParse(match.Groups[1].Value, out var pct))
+                    {
+                        var bounded = Math.Clamp(pct, 0, 100);
+                        var overall = rangeStart + (int)Math.Round((rangeEnd - rangeStart) * bounded / 100d);
+                        progress?.Report($"{overall}|Optimizing {drive}: {bounded}%");
+                    }
+                }
+            });
+            var readError = Task.Run(async () =>
+            {
+                while (await process.StandardError.ReadLineAsync() is { } line)
+                    lock (stderr) stderr.AppendLine(line);
+            });
+
+            await process.WaitForExitAsync();
+            await Task.WhenAll(readOutput, readError);
+            report.AppendLine(stdout.ToString());
+            if (stderr.Length > 0) report.AppendLine("ERROR OUTPUT:\r\n" + stderr);
+            report.AppendLine($"Exit code: {process.ExitCode}");
+            if (process.ExitCode != 0) report.AppendLine("Windows reported an issue for this volume. Review the output above.");
+            Log($"Drive optimization completed for {drive}; exit code {process.ExitCode}.");
+            progress?.Report($"{rangeEnd}|Finished drive {drive}.");
+        }
+
+        report.AppendLine("\r\nWindows Optimize Drives selected the operation appropriate to each media type (for example, retrim for SSDs and defragmentation for HDDs when appropriate).");
+        EnsureData();
+        var file = Path.Combine(DataDir, $"DriveOptimize_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
+        await File.WriteAllTextAsync(file, report.ToString());
+        report.AppendLine($"\r\nReport saved to: {file}");
+        progress?.Report("100|Drive optimization completed.");
+        return report.ToString();
+    }
+
     public async Task<string> NetworkTestAsync()
     {
         var b = new StringBuilder($"NETWORK TEST • {DateTime.Now}\r\nTarget: store.steampowered.com\r\n");

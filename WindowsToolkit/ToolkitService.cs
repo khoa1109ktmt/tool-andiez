@@ -252,6 +252,46 @@ public sealed class ToolkitService
     public string GetWindowsName() => $"{Environment.OSVersion.VersionString}";
     public sealed record ProcessRow(string Name, int Id, double RamMb);
     public List<ProcessRow> GetTopProcesses() => Process.GetProcesses().Select(p => { try { return new ProcessRow(p.ProcessName, p.Id, Math.Round(p.WorkingSet64 / 1048576d, 1)); } catch { return new ProcessRow(p.ProcessName, p.Id, 0); } }).OrderByDescending(p => p.RamMb).Take(20).ToList();
+    public sealed record CpuProcessRow(string Name, int Id, double CpuPercent, double RamMb);
+
+    public async Task<List<CpuProcessRow>> GetTopCpuProcessesAsync()
+    {
+        var samples = new List<(Process Process, string Name, int Id, TimeSpan Cpu, double Ram)>();
+        foreach (var process in Process.GetProcesses())
+        {
+            try
+            {
+                if (process.Id == Environment.ProcessId || ProtectedProcessNames.Contains(process.ProcessName))
+                {
+                    process.Dispose();
+                    continue;
+                }
+                samples.Add((process, process.ProcessName, process.Id, process.TotalProcessorTime,
+                    Math.Round(process.WorkingSet64 / 1048576d, 1)));
+            }
+            catch { process.Dispose(); }
+        }
+
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        await Task.Delay(650);
+        started.Stop();
+        var elapsedMs = Math.Max(1, started.Elapsed.TotalMilliseconds);
+        var results = new List<CpuProcessRow>();
+        foreach (var sample in samples)
+        {
+            try
+            {
+                sample.Process.Refresh();
+                var cpuDelta = sample.Process.TotalProcessorTime - sample.Cpu;
+                var percent = Math.Clamp(cpuDelta.TotalMilliseconds / elapsedMs / Math.Max(1, Environment.ProcessorCount) * 100d, 0d, 100d);
+                if (percent > 0.1)
+                    results.Add(new CpuProcessRow(sample.Name, sample.Id, percent, sample.Ram));
+            }
+            catch { }
+            finally { sample.Process.Dispose(); }
+        }
+        return results.OrderByDescending(p => p.CpuPercent).Take(30).ToList();
+    }
     public sealed record RamAppCandidate(string Name, int Id, double RamMb, string WindowTitle);
     private static readonly HashSet<string> ProtectedProcessNames = new(StringComparer.OrdinalIgnoreCase)
     {

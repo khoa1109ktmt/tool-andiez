@@ -6,11 +6,6 @@
         WindowStartupLocation="CenterScreen" Background="{StaticResource AppBackground}"
         Foreground="#24364A" FontFamily="Segoe UI">
     <Window.Resources>
-        <LinearGradientBrush x:Key="AppBackground" StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#EAF0F6" Offset="0"/>
-            <GradientStop Color="#CBD8E6" Offset="0.55"/>
-            <GradientStop Color="#B8C9DA" Offset="1"/>
-        </LinearGradientBrush>
         <LinearGradientBrush x:Key="PanelGradient" StartPoint="0,0" EndPoint="1,1">
             <GradientStop Color="#F7FAFD" Offset="0"/>
             <GradientStop Color="#DCE6F0" Offset="1"/>

@@ -21,7 +21,7 @@ $textBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::White)
 $format = New-Object System.Drawing.StringFormat
 $format.Alignment = [System.Drawing.StringAlignment]::Center
 $format.LineAlignment = [System.Drawing.StringAlignment]::Center
-$graphics.DrawString("W", $font, $textBrush, (New-Object System.Drawing.RectangleF(2, 2, 60, 60)), $format)
+$graphics.DrawString("A", $font, $textBrush, (New-Object System.Drawing.RectangleF(2, 2, 60, 60)), $format)
 $icon = [System.Drawing.Icon]::FromHandle($bitmap.GetHicon())
 $output = Join-Path $PSScriptRoot "app.ico"
 $stream = [System.IO.File]::Create($output)

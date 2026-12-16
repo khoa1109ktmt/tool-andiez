@@ -10,6 +10,7 @@ using Microsoft.Win32;
 using System.Text.RegularExpressions;
 using System.Globalization;
 using System.Windows.Threading;
+using System.Windows.Media.Animation;
 
 namespace WindowsToolkit;
 
@@ -90,6 +91,21 @@ public partial class MainWindow : Window
     private void SetPage(string title, string description, string hint, bool grid = false)
     {
         PageTitle.Text = FormatMenuTitle(title); PageDescription.Text = description; ActionHint.Text = hint;
+
+        // Short, subtle page transition so navigation feels responsive without delaying the click.
+        ContentCard.BeginAnimation(UIElement.OpacityProperty, null);
+        ContentCard.RenderTransform.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, null);
+        ContentCard.Opacity = 0.72;
+        ((System.Windows.Media.TranslateTransform)ContentCard.RenderTransform).Y = 7;
+        ContentCard.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.72, 1.0, TimeSpan.FromMilliseconds(190))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        });
+        ContentCard.RenderTransform.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, new DoubleAnimation(7, 0, TimeSpan.FromMilliseconds(220))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        });
+
         DashboardMeters.Visibility = Visibility.Collapsed; MiniMetricsPanel.Visibility = Visibility.Visible;
         ActionPanel.Children.Clear(); ProgressPanel.Visibility = Visibility.Collapsed; CrackUninstallPanel.Visibility = Visibility.Collapsed; ProcessGrid.Visibility = grid ? Visibility.Visible : Visibility.Collapsed;
         OutputBox.Visibility = grid ? Visibility.Collapsed : Visibility.Visible; OutputBox.Clear();

@@ -385,11 +385,11 @@ public sealed class ToolkitService
         {
             try
             {
-                foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.TopDirectoryOnly))
+                foreach (var candidateFile in Directory.EnumerateFiles(folder, "*", SearchOption.TopDirectoryOnly))
                 {
-                    var name = Path.GetFileName(file);
+                    var name = Path.GetFileName(candidateFile);
                     if (indicators.Any(term => name.Contains(term, StringComparison.OrdinalIgnoreCase)))
-                        hits.Add("File in common location: " + file);
+                        hits.Add("File in common location: " + candidateFile);
                 }
             }
             catch { }

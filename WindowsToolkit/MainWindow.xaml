@@ -9,6 +9,10 @@
         <SolidColorBrush x:Key="PanelGradient" Color="#202938"/>
         <SolidColorBrush x:Key="PanelSoftGradient" Color="#26364B"/>
         <SolidColorBrush x:Key="ButtonGradient" Color="#26364B"/>
+        <LinearGradientBrush x:Key="NavButtonGradient" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#DCE7F1" Offset="0"/>
+            <GradientStop Color="#B8CADD" Offset="1"/>
+        </LinearGradientBrush>
         <SolidColorBrush x:Key="ButtonHoverGradient" Color="#3A506B"/>
         <SolidColorBrush x:Key="ContentGradient" Color="#111827"/>
         <SolidColorBrush x:Key="Panel" Color="#202938"/>
@@ -52,8 +56,8 @@
             </Setter>
         </Style>
         <Style x:Key="NavButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Background" Value="{StaticResource ButtonGradient}"/>
-            <Setter Property="Foreground" Value="#E5E7EB"/>
+            <Setter Property="Background" Value="{StaticResource NavButtonGradient}"/>
+            <Setter Property="Foreground" Value="#34495E"/>
             <Setter Property="BorderBrush" Value="#26364B"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="HorizontalContentAlignment" Value="Left"/>
@@ -72,7 +76,7 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="NavBorder" Property="Background" Value="#293B55"/>
-                                <Setter TargetName="NavBorder" Property="BorderBrush" Value="#F59E0B"/>
+                                <Setter TargetName="NavBorder" Property="BorderBrush" Value="#7897B5"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="NavBorder" Property="Background" Value="#3A2B1B"/>

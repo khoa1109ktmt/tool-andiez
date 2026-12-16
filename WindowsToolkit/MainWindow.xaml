@@ -57,9 +57,6 @@
                 <DataTrigger Binding="{Binding FontSize, RelativeSource={RelativeSource Self}}" Value="9">
                     <Setter Property="Foreground" Value="#B8CADB"/>
                 </DataTrigger>
-                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
-                    <Setter Property="Foreground" Value="#FFFFFF"/>
-                </DataTrigger>
                 <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}" Value="Active">
                     <Setter Property="Foreground" Value="#172033"/>
                 </DataTrigger>
@@ -75,6 +72,8 @@
             <Setter Property="Margin" Value="0,0,0,5"/>
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="IsTabStop" Value="False"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -86,36 +85,11 @@
                                 <ScaleTransform x:Name="NavPressScale" ScaleX="1" ScaleY="1"/>
                             </Border.RenderTransform>
                             <Grid ClipToBounds="True">
-                                <Border x:Name="NavHoverOverlay" Background="#426F8EAD" CornerRadius="6" Opacity="0"/>
                                 <ContentPresenter VerticalAlignment="Center"
                                                   HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
                             </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Trigger.EnterActions>
-                                    <BeginStoryboard>
-                                        <Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="NavHoverOverlay"
-                                                             Storyboard.TargetProperty="Opacity" To="1"
-                                                             Duration="0:0:0.16">
-                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-                                            </DoubleAnimation>
-                                        </Storyboard>
-                                    </BeginStoryboard>
-                                </Trigger.EnterActions>
-                                <Trigger.ExitActions>
-                                    <BeginStoryboard>
-                                        <Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="NavHoverOverlay"
-                                                             Storyboard.TargetProperty="Opacity" To="0"
-                                                             Duration="0:0:0.20">
-                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseInOut"/></DoubleAnimation.EasingFunction>
-                                            </DoubleAnimation>
-                                        </Storyboard>
-                                    </BeginStoryboard>
-                                </Trigger.ExitActions>
-                            </Trigger>
                             <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Value="Active">
                                 <Setter TargetName="NavBorder" Property="Background" Value="#F59E0B"/>
                                 <Setter TargetName="NavBorder" Property="BorderBrush" Value="#FDBA74"/>
@@ -134,9 +108,6 @@
                                                              Duration="0:0:0.09">
                                                 <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
                                             </DoubleAnimation>
-                                            <DoubleAnimation Storyboard.TargetName="NavHoverOverlay"
-                                                             Storyboard.TargetProperty="Opacity" To="0.58"
-                                                             Duration="0:0:0.08"/>
                                         </Storyboard>
                                     </BeginStoryboard>
                                 </Trigger.EnterActions>

@@ -238,6 +238,187 @@ public sealed class ToolkitService
         EnsureData(); var file = Path.Combine(DataDir, $"{label}_{DateTime.Now:yyyyMMdd_HHmmss}.reg");
         Run("reg.exe", $"export \"{key}\" \"{file}\" /y"); Log($"Registry backup created: {file}");
     }
+
+    public string GetLicenseSecurityReport(IProgress<string>? progress = null)
+    {
+        var report = new StringBuilder($"WINDOWS & OFFICE LICENSE AUDIT • {DateTime.Now:yyyy-MM-dd HH:mm:ss}\r\n");
+        report.AppendLine("Mode: Read-only. No activation, deactivation, key modification or license removal is performed.");
+        report.AppendLine("Full product keys are intentionally not displayed or saved; only partial key identifiers are reported.\r\n");
+
+        progress?.Report("20|Reading Windows license records...");
+        report.AppendLine("===== WINDOWS ACTIVATION =====");
+        try
+        {
+            var windows = RunPowerShell("$ErrorActionPreference='Stop'; Get-CimInstance SoftwareLicensingProduct | Where-Object { $_.ApplicationId -eq '55c92734-d682-4d71-983e-d6ec3f16059f' -and $_.PartialProductKey } | ForEach-Object { '{0}|{1}|{2}|{3}' -f $_.Name,$_.Description,$_.LicenseStatus,$_.PartialProductKey }");
+            var found = false;
+            foreach (var line in windows.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var parts = line.Split('|');
+                if (parts.Length < 4) continue;
+                found = true;
+                var state = parts[2] switch
+                {
+                    "0" => "Unlicensed",
+                    "1" => "Licensed / activated",
+                    "2" => "Initial grace period",
+                    "3" => "Additional grace period",
+                    "4" => "Non-genuine grace period",
+                    "5" => "Notification state",
+                    "6" => "Extended grace period",
+                    _ => "Unknown status (" + parts[2] + ")"
+                };
+                report.AppendLine($"Product: {parts[0]}\r\nChannel / description: {parts[1]}\r\nActivation: {state}\r\nPartial key: *****-{parts[3]}\r\n");
+            }
+            if (!found) report.AppendLine("No Windows license record with a partial product key was returned by Software Protection Platform.");
+        }
+        catch (Exception ex) { report.AppendLine("Windows license query failed: " + ex.Message); }
+
+        progress?.Report("45|Checking installed Microsoft Office licensing...");
+        report.AppendLine("\r\n===== MICROSOFT OFFICE ACTIVATION =====");
+        var officeScripts = new[]
+        {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Microsoft Office", "root", "Office16", "OSPP.VBS"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Microsoft Office", "Office16", "OSPP.VBS"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Microsoft Office", "Office15", "OSPP.VBS"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft Office", "root", "Office16", "OSPP.VBS"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft Office", "Office16", "OSPP.VBS"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft Office", "Office15", "OSPP.VBS")
+        }.Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+
+        if (officeScripts.Length == 0)
+        {
+            report.AppendLine("OSPP.VBS was not found in the standard Office installation folders. Office may not be installed, may use Microsoft 365 subscription activation, or may use a different installation layout.");
+        }
+        else
+        {
+            foreach (var script in officeScripts)
+            {
+                report.AppendLine("License script: " + script);
+                try
+                {
+                    var psi = new ProcessStartInfo("cscript.exe")
+                    {
+                        UseShellExecute = false,
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true,
+                        CreateNoWindow = true
+                    };
+                    psi.ArgumentList.Add("//nologo");
+                    psi.ArgumentList.Add(script);
+                    psi.ArgumentList.Add("/dstatusall");
+                    using var p = Process.Start(psi) ?? throw new InvalidOperationException("Could not start Office license diagnostic.");
+                    var stdoutTask = p.StandardOutput.ReadToEndAsync();
+                    var stderrTask = p.StandardError.ReadToEndAsync();
+                    if (!p.WaitForExit(60000))
+                    {
+                        p.Kill(true);
+                        report.AppendLine("Office license query timed out.");
+                        continue;
+                    }
+                    var output = stdoutTask.GetAwaiter().GetResult();
+                    var error = stderrTask.GetAwaiter().GetResult();
+                    foreach (var raw in output.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        var line = raw.Trim();
+                        if (Regex.IsMatch(line, @"(LICENSE NAME|LICENSE DESCRIPTION|LICENSE STATUS|Last 5 characters of installed product key|REMAINING GRACE|ERROR CODE)", RegexOptions.IgnoreCase))
+                        {
+                            // OSPP reports only the last five key characters here; never persist full product keys.
+                            report.AppendLine(line);
+                        }
+                    }
+                    if (!string.IsNullOrWhiteSpace(error)) report.AppendLine("Diagnostic note: " + error.Trim());
+                    Log($"Office license status queried via {script}; exit code {p.ExitCode}.");
+                }
+                catch (Exception ex) { report.AppendLine("Office license query failed: " + ex.Message); }
+            }
+        }
+
+        progress?.Report("75|Looking for common unofficial activation-tool indicators...");
+        report.AppendLine("\r\n===== ACTIVATION TOOL INDICATORS =====");
+        report.AppendLine("The following checks look for known names in running processes, installed services, scheduled tasks and common installation folders. A match is an indicator only, not proof that a license is invalid.");
+
+        var indicators = new[] { "kmspico", "kmsauto", "autokms", "aact", "re-loader", "reloader", "heu_kms", "kms tools", "kms activator" };
+        var hits = new List<string>();
+        try
+        {
+            foreach (var p in Process.GetProcesses())
+            {
+                try
+                {
+                    var name = p.ProcessName;
+                    if (indicators.Any(term => name.Contains(term.Replace(" ", ""), StringComparison.OrdinalIgnoreCase)))
+                        hits.Add("Running process: " + name + " (PID " + p.Id + ")");
+                }
+                catch { }
+                finally { p.Dispose(); }
+            }
+        }
+        catch { }
+
+        try
+        {
+            var serviceOutput = RunPowerShell("Get-CimInstance Win32_Service | ForEach-Object { '{0}|{1}|{2}' -f $_.Name,$_.DisplayName,$_.PathName }");
+            foreach (var line in serviceOutput.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries))
+                if (indicators.Any(term => line.Contains(term, StringComparison.OrdinalIgnoreCase)))
+                    hits.Add("Service entry: " + line);
+        }
+        catch (Exception ex) { report.AppendLine("Service indicator scan unavailable: " + ex.Message); }
+
+        try
+        {
+            var taskOutput = RunPowerShell("Get-ScheduledTask | ForEach-Object { '{0}|{1}' -f $_.TaskName,$_.TaskPath }");
+            foreach (var line in taskOutput.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries))
+                if (indicators.Any(term => line.Contains(term, StringComparison.OrdinalIgnoreCase)))
+                    hits.Add("Scheduled task: " + line);
+        }
+        catch (Exception ex) { report.AppendLine("Scheduled-task indicator scan unavailable: " + ex.Message); }
+
+        var commonFolders = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) is string profile ? Path.Combine(profile, "Downloads") : ""
+        }.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase);
+        foreach (var folder in commonFolders)
+        {
+            try
+            {
+                foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.TopDirectoryOnly))
+                {
+                    var name = Path.GetFileName(file);
+                    if (indicators.Any(term => name.Contains(term, StringComparison.OrdinalIgnoreCase)))
+                        hits.Add("File in common location: " + file);
+                }
+            }
+            catch { }
+        }
+
+        if (hits.Count == 0)
+            report.AppendLine("No matching common activation-tool indicators were found in the locations checked.");
+        else
+        {
+            foreach (var hit in hits.Distinct(StringComparer.OrdinalIgnoreCase))
+                report.AppendLine("[REVIEW] " + hit);
+            report.AppendLine("Review each item manually. Some legitimate administration tools or remnants can match these names.");
+        }
+
+        report.AppendLine("\r\n===== IMPORTANT LIMITATIONS =====");
+        report.AppendLine("• A licensed Windows or Office installation may legitimately use MAK, KMS, OEM, retail or Microsoft 365 subscription activation.");
+        report.AppendLine("• VOLUME_KMSCLIENT or a KMS host is not by itself proof of piracy; organizations commonly use authorized volume licensing.");
+        report.AppendLine("• This audit checks Windows Software Protection Platform, standard Office OSPP scripts and common activation-tool traces. It does not recursively search every file or extract full product keys.");
+        report.AppendLine("• For definitive entitlement, compare the result with the purchase receipt, Microsoft account, device OEM records or your organization's licensing administrator.");
+
+        EnsureData();
+        var file = Path.Combine(DataDir, $"LicenseAudit_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
+        File.WriteAllText(file, report.ToString());
+        Log("Read-only Windows and Office license audit completed.");
+        report.AppendLine($"\r\nReport saved to: {file}");
+        progress?.Report("100|License audit completed.");
+        return report.ToString();
+    }
+
     private static string RunPowerShell(string command, int timeoutMs = 60000)
     {
         var psi = new ProcessStartInfo("powershell.exe")

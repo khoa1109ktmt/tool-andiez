@@ -56,7 +56,7 @@ public sealed class ToolkitService
     {
         try
         {
-            using var key = Registry.LocalMachine.OpenSubKey(@"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0");
+            using var key = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0");
             var name = key?.GetValue("ProcessorNameString")?.ToString();
             return string.IsNullOrWhiteSpace(name) ? "Processor name unavailable" : name.Trim();
         }

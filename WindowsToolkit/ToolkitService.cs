@@ -43,7 +43,7 @@ public sealed class ToolkitService
     private static void RunPowerCfgChecked(string arguments)
     {
         var output = Run("powercfg.exe", arguments);
-        if (output.Contains("Mã kết thúc:", StringComparison.OrdinalIgnoreCase))
+        if (output.Contains("Exit code:", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Windows không thể áp dụng thiết lập nguồn điện: " + output);
     }
 
@@ -237,7 +237,7 @@ public sealed class ToolkitService
             var name = key?.GetValue("ProcessorNameString")?.ToString();
             return string.IsNullOrWhiteSpace(name) ? "Không xác định được tên bộ xử lý" : name.Trim();
         }
-        catch { return "Processor name unavailable"; }
+        catch { return "Không xác định được tên bộ xử lý"; }
     }
     public double GetCpuLoad()
     {
@@ -389,7 +389,7 @@ public sealed class ToolkitService
         var settings = new Dictionary<string, string> { ["SysMain"]="disabled", ["WSearch"]="demand", ["Fax"]="disabled", ["RemoteRegistry"]="disabled", ["RetailDemo"]="disabled", ["MapsBroker"]="demand", ["WMPNetworkSvc"]="demand" };
         foreach (var item in settings)
         {
-            GuardProtected(item.Key); if (!ServiceExists(item.Key)) { b.AppendLine($"{item.Key}: not installed, skipped"); continue; }
+            GuardProtected(item.Key); if (!ServiceExists(item.Key)) { b.AppendLine($"{item.Key}: chưa cài đặt, đã bỏ qua"); continue; }
             var result = Run("sc.exe", $"config \"{item.Key}\" start= {item.Value}");
             if (item.Value == "disabled") result += Environment.NewLine + Run("sc.exe", $"stop \"{item.Key}\"");
             b.AppendLine($"{item.Key} -> {item.Value}\r\n{result}");

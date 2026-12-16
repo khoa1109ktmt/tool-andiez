@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Net.Http;
 using System.Reflection;
 using System.Security.Cryptography;
@@ -100,6 +101,6 @@ try {{
         File.WriteAllText(script, scriptText);
         var psi = new ProcessStartInfo("powershell.exe", $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{script}\"")
         { UseShellExecute = false, CreateNoWindow = true };
-        Process.Start(psi) ?? throw new InvalidOperationException("Could not start the update helper.");
+        _ = Process.Start(psi) ?? throw new InvalidOperationException("Could not start the update helper.");
     }
 }

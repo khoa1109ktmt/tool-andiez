@@ -150,16 +150,53 @@ public partial class MainWindow : Window
         ProcessGrid.Visibility = grid ? Visibility.Visible : Visibility.Collapsed;
         OutputBox.Visibility = grid ? Visibility.Collapsed : Visibility.Visible; OutputBox.Clear();
     }
+
+    private static object CreateActionButtonContent(string label)
+    {
+        var normalized = label.ToLowerInvariant();
+        var glyph = normalized.Contains("dọn") || normalized.Contains("cache") ? "\uE74D"
+            : normalized.Contains("mạng") || normalized.Contains("network") ? "\uE774"
+            : normalized.Contains("driver") || normalized.Contains("trình điều khiển") ? "\uE7F4"
+            : normalized.Contains("cập nhật") || normalized.Contains("update") ? "\uE777"
+            : normalized.Contains("dịch vụ") ? "\uE713"
+            : normalized.Contains("khôi phục") || normalized.Contains("restore") ? "\uE72C"
+            : normalized.Contains("bản quyền") || normalized.Contains("bảo mật") || normalized.Contains("license") ? "\uE72E"
+            : normalized.Contains("cpu") || normalized.Contains("gpu") || normalized.Contains("ram") ? "\uE9D9"
+            : normalized.Contains("ổ đĩa") || normalized.Contains("disk") || normalized.Contains("ssd") ? "\uEDA2"
+            : normalized.Contains("sửa lỗi") || normalized.Contains("repair") ? "\uE90F"
+            : normalized.Contains("báo cáo") || normalized.Contains("report") ? "\uE9D2"
+            : normalized.Contains("quét") || normalized.Contains("scan") || normalized.Contains("kiểm tra") || normalized.Contains("check") ? "\uE11A"
+            : "\uE8A5";
+
+        var content = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        content.Children.Add(new TextBlock
+        {
+            Text = glyph,
+            FontFamily = new System.Windows.Media.FontFamily("Segoe MDL2 Assets"),
+            FontSize = 14,
+            Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(245, 158, 11)),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 8, 0)
+        });
+        content.Children.Add(new TextBlock
+        {
+            Text = FormatMenuTitle(label),
+            VerticalAlignment = VerticalAlignment.Center,
+            TextWrapping = TextWrapping.Wrap
+        });
+        return content;
+    }
+
     private void AddAction(string label, Action action, bool warning = false)
     {
-        var b = new Button { Content = FormatMenuTitle(label), MinWidth = 132, Padding = new Thickness(10, 7, 10, 7), FontSize = 11, Margin = new Thickness(0, 0, 6, 6), Background = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#26364B")!, Foreground = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#F1F5F9")!, BorderBrush = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#3A506B")! };
+        var b = new Button { Content = CreateActionButtonContent(label), MinWidth = 132, Padding = new Thickness(10, 7, 10, 7), FontSize = 11, Margin = new Thickness(0, 0, 6, 6), Background = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#26364B")!, Foreground = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#F1F5F9")!, BorderBrush = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#3A506B")! };
         b.Click += (_, _) => { try { action(); } catch (Exception ex) { ShowOutput("ERROR: " + ex.Message); } };
         ActionPanel.Children.Add(b);
     }
     private void ShowOutput(string value) { OutputBox.Visibility = Visibility.Visible; ProcessGrid.Visibility = Visibility.Collapsed; OutputBox.Text = value; StatusText.Text = "Hoàn tất • " + DateTime.Now.ToString("HH:mm:ss"); }
     private void AddAsyncAction(string label, Func<IProgress<string>, Task<string>> action, bool warning = false)
     {
-        var b = new Button { Content = FormatMenuTitle(label), MinWidth = 150, Padding = new Thickness(10, 7, 10, 7), FontSize = 11, Margin = new Thickness(0, 0, 6, 6), Background = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#26364B")!, Foreground = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#F1F5F9")!, BorderBrush = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#3A506B")! };
+        var b = new Button { Content = CreateActionButtonContent(label), MinWidth = 150, Padding = new Thickness(10, 7, 10, 7), FontSize = 11, Margin = new Thickness(0, 0, 6, 6), Background = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#26364B")!, Foreground = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#F1F5F9")!, BorderBrush = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#3A506B")! };
         b.Click += async (_, _) =>
         {
             b.IsEnabled = false;
@@ -177,10 +214,9 @@ public partial class MainWindow : Window
                     {
                         percent = Math.Clamp(percent, 0, 100);
                         OperationProgress.Value = percent; ProgressPercent.Text = $"{percent}%";
-                        ProgressLabel.Text = match.Groups[2].Value; StatusText.Text = $"{percent}% • {match.Groups[2].Value}";
-                        ActionHint.Text = match.Groups[2].Value;
+                        ProgressLabel.Text = match.Groups[2].Value; StatusText.Text = "Đang thực hiện thao tác...";
                     }
-                    else { ProgressLabel.Text = message; StatusText.Text = message; ActionHint.Text = message; }
+                    else { ProgressLabel.Text = message; StatusText.Text = "Đang thực hiện thao tác..."; }
                 });
                 var result = await action(progress);
                 OperationProgress.Value = 100; ProgressPercent.Text = "100%";
@@ -269,7 +305,7 @@ public partial class MainWindow : Window
                     OperationProgress.Value = percent;
                     ProgressPercent.Text = $"{percent}%";
                     ProgressLabel.Text = match.Groups[2].Value;
-                    StatusText.Text = $"{percent}% • {match.Groups[2].Value}";
+                    StatusText.Text = "Đang tối ưu ổ đĩa...";
                 }
                 else ProgressLabel.Text = message;
             });
@@ -836,7 +872,7 @@ public partial class MainWindow : Window
             var progress = new Progress<string>(message =>
             {
                 ProgressLabel.Text = message;
-                StatusText.Text = message;
+                StatusText.Text = "Đang tải và xác minh bản cập nhật...";
                 var match = Regex.Match(message, @"(\d{1,3})\s*%");
                 if (match.Success && int.TryParse(match.Groups[1].Value, out var percent))
                 {

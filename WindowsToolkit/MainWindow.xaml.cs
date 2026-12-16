@@ -33,6 +33,7 @@ public partial class MainWindow : Window
         try
         {
             ShowDashboard();
+            NavButton_PreviewMouseLeftButtonDown(DashboardNavButton, null!);
         }
         catch (Exception ex)
         {

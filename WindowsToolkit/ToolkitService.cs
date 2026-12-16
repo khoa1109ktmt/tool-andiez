@@ -721,8 +721,7 @@ public sealed class ToolkitService
     {
         try
         {
-            EnsureData();
-            var path = Path.Combine(DataDir, "smartctl.exe");
+            var path = Path.Combine(Path.GetTempPath(), $"WindowsToolkit-smartctl-{Environment.ProcessId}.exe");
             if (!File.Exists(path))
             {
                 using var resource = typeof(ToolkitService).Assembly.GetManifestResourceStream("WindowsToolkit.smartctl.exe");
@@ -753,9 +752,11 @@ public sealed class ToolkitService
             if (SmartCacheDisk == diskNumber && DateTime.UtcNow - SmartCacheTime < TimeSpan.FromMinutes(1))
                 return SmartCacheValue;
         }
+        string? extractedPath = null;
         try
         {
             var smartctl = GetBundledSmartctlPath();
+            extractedPath = smartctl;
             if (smartctl is null) return null;
             var psi = new ProcessStartInfo(smartctl) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
             psi.ArgumentList.Add("-j"); psi.ArgumentList.Add("-a"); psi.ArgumentList.Add("-d"); psi.ArgumentList.Add("auto");
@@ -835,6 +836,13 @@ public sealed class ToolkitService
             Log("smartctl query failed: " + ex.Message);
             lock (SmartCacheLock) { SmartCacheDisk = diskNumber; SmartCacheTime = DateTime.UtcNow; SmartCacheValue = null; }
             return null;
+        }
+        finally
+        {
+            if (!string.IsNullOrWhiteSpace(extractedPath))
+            {
+                try { if (File.Exists(extractedPath)) File.Delete(extractedPath); } catch { }
+            }
         }
     }
 
@@ -1041,11 +1049,7 @@ public sealed class ToolkitService
 
         b.AppendLine();
         b.AppendLine("Note: Some networks block ICMP ping. A failed ping alone does not prove that Steam or the internet is unavailable.");
-        EnsureData();
-        var file = Path.Combine(DataDir, $"Network_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
-        await File.WriteAllTextAsync(file, b.ToString());
-        Log("Google.com network ping completed.");
-        b.AppendLine("\r\nReport: " + file);
+        b.AppendLine("\r\nKết quả kiểm tra được hiển thị ngay trong ứng dụng; không tạo tệp báo cáo.");
         return b.ToString();
     }
 
@@ -1138,11 +1142,11 @@ try {{
             throw new InvalidOperationException("Windows could not finish DNS configuration. Previous DNS settings were backed up and rollback was attempted.\r\n" + error + output);
 
         Log("Google DNS configured on connected physical adapters. Previous DNS settings backed up to " + backupPath);
-        return "GOOGLE DNS CONFIGURATION COMPLETED\r\n\r\n" + output +
-               "\r\nIPv4: 8.8.8.8 / 8.8.4.4\r\nIPv6: 2001:4860:4860::8888 / 2001:4860:4860::8844 (when IPv6 is enabled)" +
-               "\r\nDNS cache flushed. Restart Steam and test the connection." +
-               "\r\n\r\nPrevious DNS settings backup: " + backupPath +
-               "\r\n\r\nNote: DNS changes may help DNS-resolution problems, but cannot guarantee a fix for every ISP routing or Steam server issue.";
+        return "ĐÃ CẤU HÌNH DNS GOOGLE\r\n\r\n" + output +
+               "\r\nIPv4: 8.8.8.8 / 8.8.4.4\r\nIPv6: 2001:4860:4860::8888 / 2001:4860:4860::8844 (nếu IPv6 đang bật)" +
+               "\r\nĐã xóa bộ nhớ đệm DNS. Hãy khởi động lại Steam và kiểm tra kết nối." +
+               "\r\n\r\nBản sao lưu DNS trước khi thay đổi được giữ lại để có thể khôi phục." +
+               "\r\n\r\nLưu ý: Đổi DNS có thể giúp xử lý lỗi phân giải tên miền, nhưng không đảm bảo khắc phục mọi lỗi định tuyến của nhà mạng hoặc máy chủ Steam.";
     }
 
     public async Task<string> RunSystemRepairAsync(IProgress<string>? progress = null)

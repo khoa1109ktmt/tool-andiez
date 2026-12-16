@@ -173,6 +173,39 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="UpdateInstallButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#F59E0B"/>
+            <Setter Property="Foreground" Value="#111827"/>
+            <Setter Property="BorderBrush" Value="#FDBA74"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Padding" Value="16,9"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="UpdateButtonBorder" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="8" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="UpdateButtonBorder" Property="Background" Value="#FBBF24"/>
+                                <Setter TargetName="UpdateButtonBorder" Property="BorderBrush" Value="#FDE68A"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="UpdateButtonBorder" Property="Background" Value="#D97706"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="UpdateButtonBorder" Property="Opacity" Value="0.38"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="GaugeActionButton" TargetType="Button">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderBrush" Value="Transparent"/>
@@ -363,6 +396,10 @@
                                 </DataGrid.Columns>
                             </DataGrid>
                             <TextBox x:Name="OutputBox" Visibility="Collapsed" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="#111C30" Foreground="#E5E7EB" BorderBrush="#334155" BorderThickness="1" Padding="14" MinHeight="180" FontFamily="Segoe UI" FontSize="12"/>
+                            <Button x:Name="UpdateInstallButton" Content="Tải Và Cài Đặt" Style="{StaticResource UpdateInstallButtonStyle}"
+                                    Click="UpdateInstall_Click" HorizontalAlignment="Right" MinWidth="180" Margin="0,12,0,4"
+                                    Visibility="Collapsed" IsEnabled="False"
+                                    ToolTip="Chỉ bật khi có phiên bản mới."/>
                         </StackPanel>
                     </ScrollViewer>
                     <Border Grid.Row="4" BorderBrush="#334155" BorderThickness="0,1,0,0" Padding="0,9,0,0" Margin="0,7,0,0">

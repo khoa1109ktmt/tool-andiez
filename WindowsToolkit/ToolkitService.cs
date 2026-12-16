@@ -197,10 +197,24 @@ public sealed class ToolkitService
         }
         Log("Service baseline restored."); return b.ToString();
     }
-    public string ScanCleanup()
+    public string ScanCleanup(IProgress<string>? progress = null)
     {
         var b = new StringBuilder("CLEANUP TARGETS (sizes are approximate)\r\n");
-        foreach (var p in GetCachePaths()) { if (!Directory.Exists(p)) { b.AppendLine($"Skip (not found): {p}"); continue; } long size = 0; try { size = Directory.EnumerateFiles(p, "*", SearchOption.AllDirectories).Sum(f => { try { return new FileInfo(f).Length; } catch { return 0L; } }); } catch { } b.AppendLine($"{p} — {size / 1048576d:0.0} MB"); }
+        var paths = GetCachePaths().ToList();
+        for (var index = 0; index < paths.Count; index++)
+        {
+            var p = paths[index];
+            if (!Directory.Exists(p)) b.AppendLine($"Không tìm thấy: {p}");
+            else
+            {
+                long size = 0;
+                try { size = Directory.EnumerateFiles(p, "*", SearchOption.AllDirectories).Sum(f => { try { return new FileInfo(f).Length; } catch { return 0L; } }); } catch { }
+                b.AppendLine($"{p} — {size / 1048576d:0.0} MB");
+            }
+            var percent = paths.Count == 0 ? 100 : (index + 1) * 100 / paths.Count;
+            progress?.Report($"{percent}|Đang quét thư mục cache ({index + 1}/{paths.Count})...");
+        }
+        progress?.Report("100|Đã quét xong các thư mục cache.");
         return b.ToString();
     }
     private IEnumerable<string> GetCachePaths()
@@ -209,7 +223,7 @@ public sealed class ToolkitService
         foreach (var root in new[] { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Google", "Chrome", "User Data"), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "Edge", "User Data") })
             if (Directory.Exists(root)) foreach (var profile in Directory.EnumerateDirectories(root)) foreach (var leaf in new[] { "Cache", "Code Cache", "GPUCache" }) yield return Path.Combine(profile, leaf);
     }
-    public string ClearGpuCache()
+    public string ClearGpuCache(IProgress<string>? progress = null)
     {
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var gpuPaths = new[]
@@ -225,8 +239,10 @@ public sealed class ToolkitService
         int deletedFiles = 0;
         int skippedFiles = 0;
 
-        foreach (var path in gpuPaths.Distinct(StringComparer.OrdinalIgnoreCase))
+        var uniqueGpuPaths = gpuPaths.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        for (var index = 0; index < uniqueGpuPaths.Length; index++)
         {
+            var path = uniqueGpuPaths[index];
             if (!Directory.Exists(path))
             {
                 report.AppendLine($"Không tìm thấy: {path}");
@@ -261,6 +277,8 @@ public sealed class ToolkitService
             {
                 report.AppendLine($"Bỏ qua {path}: {ex.Message}");
             }
+            var percent = (index + 1) * 100 / uniqueGpuPaths.Length;
+            progress?.Report($"{percent}|Đang xử lý cache GPU ({index + 1}/{uniqueGpuPaths.Length})...");
         }
 
         report.AppendLine();
@@ -268,20 +286,26 @@ public sealed class ToolkitService
         report.AppendLine($"Dung lượng giải phóng ước tính: {deletedBytes / 1048576d:0.0} MB");
         report.AppendLine($"Tệp đang được sử dụng hoặc không thể xóa: {skippedFiles}");
         report.AppendLine("Chỉ xóa nội dung cache đồ họa; không xóa thư mục gốc, driver, cấu hình hay dữ liệu game.");
+        progress?.Report("100|Đã hoàn tất dọn cache GPU.");
         return report.ToString();
     }
 
-    public string CleanCaches()
+    public string CleanCaches(IProgress<string>? progress = null)
     {
         var b = new StringBuilder("CLEANUP RESULTS\r\n"); long deleted = 0;
-        foreach (var path in GetCachePaths())
+        var paths = GetCachePaths().ToList();
+        for (var index = 0; index < paths.Count; index++)
         {
+            var path = paths[index];
             if (!Directory.Exists(path)) continue;
             try { foreach (var f in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories)) try { var len = new FileInfo(f).Length; File.Delete(f); deleted += len; } catch { } 
                 foreach (var d in Directory.EnumerateDirectories(path).OrderByDescending(x => x.Length)) try { Directory.Delete(d, true); } catch { }
                 b.AppendLine("Processed: " + path);
             } catch (Exception ex) { b.AppendLine($"Skipped {path}: {ex.Message}"); }
+            var percent = paths.Count == 0 ? 100 : (index + 1) * 100 / paths.Count;
+            progress?.Report($"{percent}|Đang dọn cache ({index + 1}/{paths.Count})...");
         }
+        progress?.Report("100|Đã hoàn tất dọn tệp tạm và cache.");
         b.AppendLine($"Approximate bytes deleted: {deleted:N0}"); Log("Temporary and selected caches cleaned."); return b.ToString();
     }
     public string SetGameMode()

@@ -66,7 +66,7 @@ public sealed class ToolkitService
     {
         try
         {
-            using var key = Registry.LocalMachine.OpenSubKey(@"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0");
+            using var key = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0");
             var raw = key?.GetValue("~MHz") ?? key?.GetValue("MHz");
             if (raw is not null && double.TryParse(raw.ToString(), System.Globalization.NumberStyles.Float,
                     System.Globalization.CultureInfo.InvariantCulture, out var mhz) && mhz > 0)

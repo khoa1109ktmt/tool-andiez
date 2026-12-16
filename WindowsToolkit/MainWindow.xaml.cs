@@ -189,14 +189,14 @@ public partial class MainWindow : Window
 
     private void AddAction(string label, Action action, bool warning = false)
     {
-        var b = new Button { Content = CreateActionButtonContent(label), MinWidth = 132, Padding = new Thickness(10, 7, 10, 7), FontSize = 11, Margin = new Thickness(0, 0, 6, 6), Background = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#26364B")!, Foreground = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#F1F5F9")!, BorderBrush = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#3A506B")! };
+        var b = new Button { Content = CreateActionButtonContent(label), MinWidth = 132, Padding = new Thickness(10, 7, 10, 7), FontSize = 11, Margin = new Thickness(0, 0, 6, 6), Background = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#111827")!, Foreground = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#F1F5F9")!, BorderBrush = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#2B3648")!, BorderThickness = new Thickness(1) };
         b.Click += (_, _) => { try { action(); } catch (Exception ex) { ShowOutput("ERROR: " + ex.Message); } };
         ActionPanel.Children.Add(b);
     }
     private void ShowOutput(string value) { OutputBox.Visibility = Visibility.Visible; ProcessGrid.Visibility = Visibility.Collapsed; OutputBox.Text = value; StatusText.Text = "Hoàn tất • " + DateTime.Now.ToString("HH:mm:ss"); }
     private void AddAsyncAction(string label, Func<IProgress<string>, Task<string>> action, bool warning = false)
     {
-        var b = new Button { Content = CreateActionButtonContent(label), MinWidth = 150, Padding = new Thickness(10, 7, 10, 7), FontSize = 11, Margin = new Thickness(0, 0, 6, 6), Background = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#26364B")!, Foreground = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#F1F5F9")!, BorderBrush = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#3A506B")! };
+        var b = new Button { Content = CreateActionButtonContent(label), MinWidth = 150, Padding = new Thickness(10, 7, 10, 7), FontSize = 11, Margin = new Thickness(0, 0, 6, 6), Background = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#111827")!, Foreground = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#F1F5F9")!, BorderBrush = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#2B3648")!, BorderThickness = new Thickness(1) };
         b.Click += async (_, _) =>
         {
             b.IsEnabled = false;

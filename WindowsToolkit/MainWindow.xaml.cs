@@ -19,6 +19,7 @@ public partial class MainWindow : Window
     private readonly UpdateService _updater = new();
     private readonly DispatcherTimer _metricsTimer = new() { Interval = TimeSpan.FromSeconds(3) };
     private bool _metricsRefreshing;
+    private List<ToolkitService.CrackLicenseKeyCandidate> _pendingCrackCandidates = new();
     private DateTime _lastDiskSnapshotAt = DateTime.MinValue;
     private (bool HealthAvailable, double Health, string ValueText, string Detail, string Label) _cachedDiskSnapshot = (false, double.NaN, "N/A", "Reading disk...", "SSD");
     public MainWindow()
@@ -453,96 +454,107 @@ public partial class MainWindow : Window
 
     private void License_Click(object s, RoutedEventArgs e)
     {
-        SetPage("License & Security Check", "Read-only inspection of Windows and Microsoft Office activation status, installed license metadata and common activation-tool indicators.", "This scan does not activate, deactivate, remove or modify licenses. It shows only partial product-key identifiers (last five characters), never full keys. KMS / volume licensing can be legitimate in workplaces; suspicious-tool indicators are not proof of piracy.");
-        CrackUninstallPanel.Visibility = Visibility.Visible;
+        SetPage("License & Security Check", "Read-only inspection of Windows and Microsoft Office activation status, installed license metadata and common activation-tool indicators.", "Scan Windows and Office first. If a removable suspicious key is found, the uninstall button appears below the progress bar. Legitimate OEM / Retail / MAK / organizational KMS licenses are protected.");
+        _pendingCrackCandidates.Clear();
+        CrackUninstallPanel.Visibility = Visibility.Collapsed;
+
         AddAsyncAction("Scan Windows & Office licenses", async progress =>
         {
             progress.Report("10|Checking Windows activation status...");
             var report = await Task.Run(() => _tools.GetLicenseSecurityReport(progress));
-            progress.Report("100|License and security scan completed.");
-
-            var warningItems = new List<string>();
-            if (Regex.IsMatch(report, @"Activation:\s*(Unlicensed|Non-genuine grace period|Notification state)", RegexOptions.IgnoreCase))
-                warningItems.Add("Windows: trạng thái kích hoạt không hợp lệ hoặc cần xác minh.");
-            if (Regex.IsMatch(report, @"LICENSE STATUS:.*(UNLICENSED|NOTIFICATIONS|NON-GENUINE|NON_GENUINE)", RegexOptions.IgnoreCase))
-                warningItems.Add("Microsoft Office: trạng thái bản quyền không hợp lệ hoặc cần xác minh.");
-            if (report.Contains("[REVIEW]", StringComparison.OrdinalIgnoreCase))
-                warningItems.Add("Phát hiện dấu vết công cụ kích hoạt không chính thống (cần kiểm tra thủ công).");
-
-            if (warningItems.Count > 0)
+            progress.Report("80|Checking crack indicators and matching invalid license keys...");
+            ToolkitService.CrackLicenseKeyReview review;
+            try
             {
-                var details = string.Join(Environment.NewLine, warningItems.Select(item => "• " + item));
+                review = await Task.Run(() => _tools.GetCrackKeyRemovalReview());
+            }
+            catch (Exception ex)
+            {
+                _pendingCrackCandidates.Clear();
+                CrackUninstallPanel.Visibility = Visibility.Collapsed;
+                report += Environment.NewLine + "CRACK KEY REVIEW: Không thể hoàn tất đối chiếu an toàn: " + ex.Message;
+                progress.Report("100|License scan completed with a crack-review warning.");
+                return report;
+            }
+
+            _pendingCrackCandidates = review.Candidates.ToList();
+            if (_pendingCrackCandidates.Count > 0)
+            {
+                CrackUninstallPanel.Visibility = Visibility.Visible;
+                UninstallCrackKeysButton.Content = $"UNINSTALL CRACK KEY ({_pendingCrackCandidates.Count})";
+                var details = string.Join(Environment.NewLine, _pendingCrackCandidates.Select(candidate =>
+                    $"• {candidate.ProductName} | {candidate.LicenseDescription} | {candidate.LicenseStatus} | *****-{candidate.LastFive}"));
+                report += Environment.NewLine + Environment.NewLine +
+                    "===== SUSPICIOUS KEY(S) AVAILABLE FOR REVIEW =====" + Environment.NewLine +
+                    details + Environment.NewLine +
+                    "Detection evidence:" + Environment.NewLine + review.EvidenceSummary +
+                    Environment.NewLine + "A candidate is not a legal determination. Each key requires individual confirmation before removal.";
+
                 MessageBox.Show(
-                    "WARNING – Bạn đang sử dụng phần mềm Microsoft có dấu hiệu không bản quyền hoặc cần xác minh.\r\n\r\n" +
-                    details +
-                    "\r\n\r\nLưu ý: Đây là cảnh báo dựa trên dấu hiệu kiểm tra, không phải kết luận pháp lý. KMS/Volume License của tổ chức có thể hoàn toàn hợp lệ. Hãy xem báo cáo chi tiết trong Windows Toolkit.",
-                    "Windows Toolkit • License & Security Warning",
+                    "Phát hiện key Windows/Office có trạng thái không hợp lệ và có dấu hiệu công cụ kích hoạt cần xác minh.\r\n\r\n" +
+                    details + "\r\n\r\nNút UNINSTALL CRACK KEY đã được bật bên dưới thanh tiến trình. Không có key nào bị gỡ trong bước quét.",
+                    "Windows Toolkit • License warning",
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);
             }
+            else
+            {
+                CrackUninstallPanel.Visibility = Visibility.Collapsed;
+                report += Environment.NewLine + Environment.NewLine +
+                    "CRACK KEY REVIEW: Không tìm thấy key nào đủ bằng chứng để đưa vào danh sách gỡ." + Environment.NewLine +
+                    "Các key hợp lệ và các trường hợp KMS/Volume chưa đủ bằng chứng được giữ nguyên.";
+            }
+
+            progress.Report("100|Windows and Office license scan completed.");
             return report;
         });
         AddAction("Open Windows Activation settings", () => Process.Start(new ProcessStartInfo("ms-settings:activation") { UseShellExecute = true }));
         AddAction("Open Office Account page", () => Process.Start(new ProcessStartInfo("https://account.microsoft.com/services") { UseShellExecute = true }));
     }
 
-    
     private async void UninstallCrackKeys_Click(object sender, RoutedEventArgs e)
     {
         if (!IsAdministrator())
         {
-            MessageBox.Show("Hãy đóng ứng dụng và mở Windows Toolkit bằng Run as administrator trước khi gỡ key. Việc quét vẫn có thể chạy ở chế độ thường.", "Windows Toolkit • Administrator required", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show("Hãy đóng ứng dụng và mở Windows Toolkit bằng Run as administrator trước khi gỡ key. Việc quét bản quyền vẫn có thể chạy ở chế độ thường.", "Windows Toolkit • Administrator required", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        if (_pendingCrackCandidates.Count == 0)
+        {
+            CrackUninstallPanel.Visibility = Visibility.Collapsed;
+            MessageBox.Show("Không có key nào từ lần quét gần nhất đủ điều kiện để gỡ. Hãy chạy Scan Windows & Office licenses trước.", "Windows Toolkit • No candidate", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
         UninstallCrackKeysButton.IsEnabled = false;
+        var log = new List<string>
+        {
+            "UNINSTALL CRACK KEY • USER-REQUESTED REMOVAL",
+            "Danh sách dưới đây được lấy từ lần quét bản quyền gần nhất.",
+            "Không có thao tác nào được thực hiện nếu người dùng không xác nhận từng key.",
+            ""
+        };
         try
         {
             OutputBox.Visibility = Visibility.Visible;
             ProcessGrid.Visibility = Visibility.Collapsed;
             ProgressPanel.Visibility = Visibility.Visible;
-            OperationProgress.Value = 10;
-            ProgressPercent.Text = "10%";
-            ProgressLabel.Text = "Scanning license entries and known crack indicators...";
-            OutputBox.Text = "Đang kiểm tra key Windows và Office. Chưa có thay đổi nào được thực hiện.";
+            OperationProgress.Value = 5;
+            ProgressPercent.Text = "5%";
+            ProgressLabel.Text = "Preparing confirmed key removal...";
+            var candidates = _pendingCrackCandidates.ToList();
 
-            var review = await Task.Run(() => _tools.GetCrackKeyRemovalReview());
-            var log = new List<string>
-            {
-                "UNINSTALL KEY CRACK • REVIEW",
-                "Không có key nào bị gỡ trong bước quét.",
-                "",
-                "DẤU HIỆU CÔNG CỤ KÍCH HOẠT:",
-                review.EvidenceSummary,
-                "",
-                "CÁC ỨNG VIÊN:"
-            };
-
-            if (review.Candidates.Count == 0)
-            {
-                log.Add("Không tìm thấy key nào đồng thời có trạng thái không hợp lệ và dấu hiệu công cụ crack đã biết.");
-                log.Add("Key KMS/Volume hợp lệ, key đang Licensed và key không đủ bằng chứng đều được giữ nguyên.");
-                log.Add("Ohook/IRM có thể sửa cơ chế cấp phép mà không cài một product key riêng; không thể suy ra key cần xóa chỉ từ tên phương pháp.");
-                OutputBox.Text = string.Join(Environment.NewLine, log);
-                OperationProgress.Value = 100;
-                ProgressPercent.Text = "100%";
-                ProgressLabel.Text = "Review completed • no eligible key";
-                StatusText.Text = "No verified removal candidate";
-                return;
-            }
-
-            OperationProgress.Value = 35;
-            ProgressPercent.Text = "35%";
-            ProgressLabel.Text = $"Found {review.Candidates.Count} candidate(s); awaiting individual confirmation...";
-            foreach (var candidate in review.Candidates)
+            foreach (var candidate in candidates)
             {
                 var details =
                     $"Sản phẩm: {candidate.ProductName}\r\n" +
                     $"Kênh / mô tả: {candidate.LicenseDescription}\r\n" +
                     $"Trạng thái: {candidate.LicenseStatus}\r\n" +
-                    $"5 ký tự cuối: *****-{candidate.LastFive}\r\n" +
-                    $"Bằng chứng crack: {candidate.Evidence}\r\n\r\n" +
-                    "Đây là ứng viên cần xác minh, không phải kết luận tuyệt đối. Bạn có chắc chắn muốn gỡ đúng key này không?";
+                    $"Key nhận diện: *****-{candidate.LastFive}\r\n" +
+                    $"Bằng chứng phát hiện: {candidate.Evidence}\r\n\r\n" +
+                    "Windows Toolkit sẽ chỉ gỡ key được hiển thị ở trên. Key bản quyền hợp lệ khác sẽ không bị tác động.\r\n\r\n" +
+                    "Bạn xác nhận gỡ key này chứ?";
 
                 var answer = MessageBox.Show(details, "XÁC NHẬN GỠ KEY • " + candidate.ProductName, MessageBoxButton.YesNo, MessageBoxImage.Warning);
                 if (answer != MessageBoxResult.Yes)
@@ -553,27 +565,51 @@ public partial class MainWindow : Window
 
                 try
                 {
+                    ProgressLabel.Text = "Revalidating and removing " + candidate.ProductName + "...";
                     var result = await Task.Run(() => _tools.RemoveCrackLicenseKey(candidate));
-                    log.Add($"[REMOVAL RESULT] {candidate.ProductName} • *****-{candidate.LastFive}");
+                    log.Add($"[REMOVAL COMMAND COMPLETED] {candidate.ProductName} • *****-{candidate.LastFive}");
                     log.Add(result);
                 }
                 catch (Exception ex)
                 {
-                    log.Add($"[FAILED] {candidate.ProductName} • *****-{candidate.LastFive} • {ex.Message}");
+                    log.Add($"[FAILED / NO CONFIRMED REMOVAL] {candidate.ProductName} • *****-{candidate.LastFive} • {ex.Message}");
                 }
             }
 
+            OperationProgress.Value = 80;
+            ProgressPercent.Text = "80%";
+            ProgressLabel.Text = "Verifying Windows and Office license state...";
+            var verification = await Task.Run(() => _tools.GetCrackKeyRemovalReview());
+            _pendingCrackCandidates = verification.Candidates.ToList();
+
             log.Add("");
-            log.Add("Hoàn tất. Hãy chạy lại License & Security Check để xác minh trạng thái sau xử lý.");
+            log.Add("===== POST-REMOVAL VERIFICATION =====");
+            if (_pendingCrackCandidates.Count == 0)
+            {
+                log.Add("Không còn key nào thỏa điều kiện ứng viên gỡ trong lần kiểm tra sau xử lý.");
+                CrackUninstallPanel.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                log.Add("Vẫn còn ứng viên cần xem xét:");
+                foreach (var remaining in _pendingCrackCandidates)
+                    log.Add($"• {remaining.ProductName} • *****-{remaining.LastFive} • {remaining.LicenseStatus}");
+                CrackUninstallPanel.Visibility = Visibility.Visible;
+                UninstallCrackKeysButton.Content = $"UNINSTALL CRACK KEY ({_pendingCrackCandidates.Count})";
+            }
+
+            log.Add("");
+            log.Add("Lưu ý: thao tác này gỡ product key được xác nhận (Windows /upk hoặc Office /unpkey). Nó không tự xóa file, dịch vụ hay tác vụ có tên tương tự vì việc xóa nhầm thành phần hệ thống có thể làm hỏng Windows/Office. Các thành phần kích hoạt không phải product key cần quy trình nhận diện và xác nhận riêng.");
             OutputBox.Text = string.Join(Environment.NewLine, log);
             OperationProgress.Value = 100;
             ProgressPercent.Text = "100%";
-            ProgressLabel.Text = "Key review and requested removals completed";
-            StatusText.Text = "License key review completed • " + DateTime.Now.ToString("HH:mm:ss");
+            ProgressLabel.Text = "Removal attempt and verification completed";
+            StatusText.Text = "License cleanup verified • " + DateTime.Now.ToString("HH:mm:ss");
+            App.WriteLog("User-requested crack key removal flow completed; verification candidates: " + _pendingCrackCandidates.Count, null);
         }
         catch (Exception ex)
         {
-            OutputBox.Text = "Không thể hoàn tất kiểm tra/gỡ key: " + ex.Message;
+            OutputBox.Text = "Không thể hoàn tất gỡ/xác minh key: " + ex.Message;
             StatusText.Text = "License cleanup failed";
             App.WriteLog("Crack license cleanup failed", ex);
         }
@@ -583,7 +619,7 @@ public partial class MainWindow : Window
         }
     }
 
-private async Task CheckUpdatesQuietlyAsync()
+    private async Task CheckUpdatesQuietlyAsync()
     {
         try
         {

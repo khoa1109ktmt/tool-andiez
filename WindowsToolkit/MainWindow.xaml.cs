@@ -1,0 +1,102 @@
+using System.Diagnostics;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Security.Principal;
+using System.Windows;
+using System.Windows.Controls;
+using Microsoft.Win32;
+
+namespace WindowsToolkit;
+
+public partial class MainWindow : Window
+{
+    private readonly ToolkitService _tools = new();
+    public MainWindow()
+    {
+        InitializeComponent();
+        AdminLabel.Text = IsAdministrator() ? "Administrator mode" : "Standard mode";
+        ShowDashboard();
+    }
+
+    private static bool IsAdministrator() => new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
+    private void SetPage(string title, string description, string hint, bool grid = false)
+    {
+        PageTitle.Text = title; PageDescription.Text = description; ActionHint.Text = hint;
+        ActionPanel.Children.Clear(); ProcessGrid.Visibility = grid ? Visibility.Visible : Visibility.Collapsed;
+        OutputBox.Visibility = grid ? Visibility.Collapsed : Visibility.Visible; OutputBox.Clear();
+    }
+    private void AddAction(string label, Action action, bool warning = false)
+    {
+        var b = new Button { Content = label, MinWidth = 175, Background = warning ? System.Windows.Media.Brushes.DarkGoldenrod : (System.Windows.Media.Brush)FindResource("Panel") };
+        b.Click += (_, _) => { try { action(); } catch (Exception ex) { ShowOutput("ERROR: " + ex.Message); } };
+        ActionPanel.Children.Add(b);
+    }
+    private void ShowOutput(string value) { OutputBox.Visibility = Visibility.Visible; ProcessGrid.Visibility = Visibility.Collapsed; OutputBox.Text = value; StatusText.Text = "Completed • " + DateTime.Now.ToString("HH:mm:ss"); }
+    private void ShowDashboard()
+    {
+        SetPage("Dashboard & RAM", "Live memory snapshot and top processes.", "Refresh the system snapshot. High memory usage alone does not mean Windows needs a RAM cleaner.", true);
+        AddAction("Refresh RAM & processes", RefreshDashboard);
+        RefreshDashboard();
+    }
+    private void RefreshDashboard()
+    {
+        var m = _tools.GetMemory();
+        RamValue.Text = $"{m.UsedGb:0.0} / {m.TotalGb:0.0} GB";
+        RamSub.Text = $"{m.Percent:0}% used • {m.AvailableGb:0.0} GB available";
+        CpuValue.Text = $"{_tools.GetCpuLoad():0}%";
+        OsValue.Text = _tools.GetWindowsName();
+        MachineValue.Text = Environment.MachineName;
+        ProcessGrid.ItemsSource = _tools.GetTopProcesses();
+        StatusText.Text = "Snapshot updated • " + DateTime.Now.ToString("HH:mm:ss");
+    }
+    private void Dashboard_Click(object s, RoutedEventArgs e) => ShowDashboard();
+    private void Services_Click(object s, RoutedEventArgs e)
+    {
+        SetPage("Services Manager", "Review selected optional services. Changes are never applied silently.", "A one-time baseline is saved before the first change. Windows Update, Defender, audio, networking, RPC, NVIDIA and Print Spooler are protected.");
+        AddAction("Inspect selected services", () => ShowOutput(_tools.GetServiceReport()));
+        AddAction("Apply optional service profile", () => { if (Confirm("Apply the optional service profile? The listed services may be changed and some stopped.")) ShowOutput(_tools.ApplyServiceProfile()); }, true);
+        AddAction("Restore original service settings", () => { if (Confirm("Restore the saved service startup settings and original running states?")) ShowOutput(_tools.RestoreServices()); });
+    }
+    private void Cleaner_Click(object s, RoutedEventArgs e)
+    {
+        SetPage("Junk & Cache Cleaner", "Remove temporary files and selected application/shader caches.", "Close games, browsers and Discord first. Cache files are rebuilt automatically; the first game launch may stutter. Cookies, passwords, browser history, game saves and documents are not targeted.");
+        AddAction("Scan cleanup targets", () => ShowOutput(_tools.ScanCleanup()));
+        AddAction("Clean TEMP & selected caches", () => { if (Confirm("Delete files from the listed TEMP and cache folders? Locked files will be skipped.")) ShowOutput(_tools.CleanCaches()); }, true);
+        AddAction("Open Windows Storage settings", () => Process.Start(new ProcessStartInfo("ms-settings:storagesense") { UseShellExecute = true }));
+    }
+    private void Gaming_Click(object s, RoutedEventArgs e)
+    {
+        SetPage("Gaming & Graphics", "Optional Windows Game Mode, Fast Startup and HAGS preferences.", "HAGS depends on Windows build, GPU and driver. It does not guarantee higher FPS. Backups are created before registry changes; restart may be required.");
+        AddAction("Enable Game Mode preference", () => { if (Confirm("Enable Windows Game Mode preferences for this user?")) ShowOutput(_tools.SetGameMode()); });
+        AddAction("Enable HAGS preference", () => { if (Confirm("Set HAGS preference to ON? Performance varies by driver and game.")) ShowOutput(_tools.SetHags(true)); });
+        AddAction("Reset HAGS to Windows default", () => { if (Confirm("Remove the HAGS override?")) ShowOutput(_tools.SetHags(false)); });
+        AddAction("Enable Hibernate / Fast Startup", () => { if (Confirm("Enable hibernation and request Fast Startup?")) ShowOutput(_tools.EnableFastStartup()); });
+        AddAction("Open Windows Graphics settings", () => Process.Start(new ProcessStartInfo("ms-settings:display-advancedgraphics") { UseShellExecute = true }));
+    }
+    private void Network_Click(object s, RoutedEventArgs e)
+    {
+        SetPage("Network Diagnostics", "Check DNS resolution, ping and HTTPS connectivity to Steam Store.", "ICMP ping can be blocked even when HTTPS works. This tool does not change your DNS or network adapter settings.");
+        AddAction("Run Steam connectivity test", async () => ShowOutput(await _tools.NetworkTestAsync()));
+        AddAction("Open Network settings", () => Process.Start(new ProcessStartInfo("ms-settings:network-status") { UseShellExecute = true }));
+    }
+    private void Repair_Click(object s, RoutedEventArgs e)
+    {
+        SetPage("Windows Repair", "Run built-in DISM and System File Checker repair commands.", "These operations can take a long time. Keep the computer powered on. Output is logged in the toolkit data folder.");
+        AddAction("Run DISM RestoreHealth + SFC", async () => { if (Confirm("Run DISM /RestoreHealth followed by SFC /Scannow?")) ShowOutput(await _tools.RunSystemRepairAsync()); }, true);
+    }
+    private void Restore_Click(object s, RoutedEventArgs e)
+    {
+        SetPage("Restore Center", "Backups created by Windows Toolkit are stored locally.", "The service baseline is captured once before the first service modification. Registry snapshots are kept separately and are not automatically imported.");
+        AddAction("Open backup folder", () => _tools.OpenBackupFolder());
+        AddAction("Restore service baseline", () => { if (Confirm("Restore the original service startup settings from the saved baseline?")) ShowOutput(_tools.RestoreServices()); });
+        AddAction("Open Startup Apps settings", () => Process.Start(new ProcessStartInfo("ms-settings:startupapps") { UseShellExecute = true }));
+        AddAction("Open Visual Effects settings", () => Process.Start(new ProcessStartInfo("SystemPropertiesPerformance.exe") { UseShellExecute = true }));
+    }
+    private void CpuFix_Click(object s, RoutedEventArgs e)
+    {
+        SetPage("CPU Safe Check", "Diagnostic-only CPU snapshot inspired by CPU_100_SafeFix.", "No processes or services are force-stopped. Use the report to identify the workload causing high CPU usage.");
+        AddAction("Create CPU / process report", () => ShowOutput(_tools.GetCpuReport()));
+        AddAction("Open Task Manager", () => Process.Start("taskmgr.exe"));
+    }
+    private static bool Confirm(string message) => MessageBox.Show(message, "Windows Toolkit confirmation", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+}

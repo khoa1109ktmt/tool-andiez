@@ -1,5 +1,5 @@
-using System.Net;
 using System.Windows;
+using System.Windows.Input;
 
 namespace WindowsToolkit;
 
@@ -18,6 +18,7 @@ public partial class LoginWindow : Window
         {
             if (!_auth.IsConfigured)
                 StatusText.Text = "Cần cấu hình Supabase trước khi đăng nhập. File cấu hình sẽ được tạo tại:\r\n" + _auth.ConfigurationPath;
+            EmailInput.Focus();
         };
     }
 
@@ -27,10 +28,18 @@ public partial class LoginWindow : Window
         DisplayNamePanel.Visibility = _registerMode ? Visibility.Visible : Visibility.Collapsed;
         ConfirmPasswordPanel.Visibility = _registerMode ? Visibility.Visible : Visibility.Collapsed;
         ForgotButton.Visibility = _registerMode ? Visibility.Collapsed : Visibility.Visible;
+        RememberDeviceCheck.Visibility = Visibility.Visible;
         HeadingText.Text = _registerMode ? "Create account" : "Welcome back";
         SubmitButton.Content = _registerMode ? "TẠO TÀI KHOẢN" : "ĐĂNG NHẬP";
         ModeButton.Content = _registerMode ? "Đã có tài khoản? Đăng nhập" : "Chưa có tài khoản? Đăng ký";
         StatusText.Text = "";
+    }
+
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || _busy) return;
+        e.Handled = true;
+        Submit_Click(SubmitButton, new RoutedEventArgs());
     }
 
     private async void Submit_Click(object sender, RoutedEventArgs e)
@@ -42,30 +51,42 @@ public partial class LoginWindow : Window
         if (string.IsNullOrWhiteSpace(email) || !email.Contains('@'))
         {
             StatusText.Text = "Vui lòng nhập địa chỉ email hợp lệ.";
+            EmailInput.Focus();
             return;
         }
         if (password.Length < 8)
         {
             StatusText.Text = "Mật khẩu phải có ít nhất 8 ký tự.";
+            PasswordInput.Focus();
             return;
         }
         if (_registerMode && string.IsNullOrWhiteSpace(DisplayNameInput.Text))
         {
             StatusText.Text = "Vui lòng nhập tên hiển thị.";
+            DisplayNameInput.Focus();
             return;
         }
         if (_registerMode && password != ConfirmPasswordInput.Password)
         {
             StatusText.Text = "Mật khẩu xác nhận không khớp.";
+            ConfirmPasswordInput.Focus();
             return;
         }
 
         SetBusy(true);
+        var progress = new Progress<AuthProgress>(p =>
+        {
+            LoginProgress.Value = p.Percent;
+            ProgressPercent.Text = p.Percent + "%";
+            ProgressMessage.Text = p.Message;
+        });
         try
         {
             if (_registerMode)
             {
-                var signedIn = await _auth.SignUpAsync(DisplayNameInput.Text, email, password);
+                var signedIn = await _auth.SignUpAsync(
+                    DisplayNameInput.Text, email, password,
+                    RememberDeviceCheck.IsChecked == true, progress);
                 if (!signedIn)
                 {
                     StatusText.Text = "Đăng ký thành công. Hãy kiểm tra email để xác nhận tài khoản, sau đó quay lại đăng nhập.";
@@ -74,7 +95,8 @@ public partial class LoginWindow : Window
             }
             else
             {
-                await _auth.SignInAsync(email, password);
+                await _auth.SignInAsync(email, password,
+                    RememberDeviceCheck.IsChecked == true, progress);
             }
 
             DialogResult = true;
@@ -109,9 +131,18 @@ public partial class LoginWindow : Window
     private void SetBusy(bool busy)
     {
         _busy = busy;
+        ProgressPanel.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        if (busy)
+        {
+            LoginProgress.Value = 0;
+            ProgressPercent.Text = "0%";
+            ProgressMessage.Text = "Đang chuẩn bị...";
+            StatusText.Text = "";
+        }
         SubmitButton.IsEnabled = !busy;
         ForgotButton.IsEnabled = !busy;
         ModeButton.IsEnabled = !busy;
+        RememberDeviceCheck.IsEnabled = !busy;
         SubmitButton.Content = busy ? "ĐANG XỬ LÝ..." : (_registerMode ? "TẠO TÀI KHOẢN" : "ĐĂNG NHẬP");
     }
 }

@@ -291,7 +291,49 @@ public sealed class ToolkitService
         }
         catch { }
 
+        var commonFolders = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads")
+        }.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase);
+        foreach (var folder in commonFolders)
+        {
+            try
+            {
+                foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.TopDirectoryOnly))
+                {
+                    var name = Path.GetFileName(file);
+                    if (CrackToolIndicators.Any(term => name.Contains(term, StringComparison.OrdinalIgnoreCase)))
+                        hits.Add("File: " + file);
+                }
+            }
+            catch { }
+        }
+
         return hits.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private static bool OfficeKeyStillInvalid(string output, string lastFive)
+    {
+        string status = "";
+        foreach (var raw in output.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var line = raw.Trim();
+            if (line.StartsWith("LICENSE NAME:", StringComparison.OrdinalIgnoreCase))
+                status = "";
+            else if (line.StartsWith("LICENSE STATUS:", StringComparison.OrdinalIgnoreCase))
+                status = line["LICENSE STATUS:".Length..].Trim();
+            else if (line.StartsWith("Last 5 characters of installed product key:", StringComparison.OrdinalIgnoreCase))
+            {
+                var suffix = line[(line.IndexOf(':') + 1)..].Trim();
+                if (suffix.Equals(lastFive, StringComparison.OrdinalIgnoreCase))
+                    return Regex.IsMatch(status, @"NOTIFICATIONS|UNLICENSED|NON[- ]?GENUINE", RegexOptions.IgnoreCase);
+            }
+        }
+        return false;
     }
 
     private static string[] FindOfficeLicenseScripts() =>
@@ -428,9 +470,7 @@ public sealed class ToolkitService
             throw new InvalidOperationException("The Office licensing script changed or is no longer present. Re-scan; no change was made.");
 
         var current = RunOfficeLicenseCommand(candidate.SourceScript, "/dstatusall", out _);
-        var hasKey = Regex.IsMatch(current, @"Last 5 characters of installed product key:\s*" + Regex.Escape(candidate.LastFive), RegexOptions.IgnoreCase);
-        var stillInvalid = Regex.IsMatch(current, @"LICENSE STATUS:.*(NOTIFICATIONS|UNLICENSED|NON[- ]?GENUINE)", RegexOptions.IgnoreCase);
-        if (!hasKey || !stillInvalid)
+        if (!OfficeKeyStillInvalid(current, candidate.LastFive))
             throw new InvalidOperationException("Office key/status no longer matches the reviewed candidate. Re-scan; no change was made.");
 
         var result = RunOfficeLicenseCommand(candidate.SourceScript, "/unpkey:" + candidate.LastFive, out var officeExitCode);

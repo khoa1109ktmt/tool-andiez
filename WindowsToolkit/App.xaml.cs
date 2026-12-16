@@ -50,7 +50,7 @@ public partial class App : Application
         }
     }
 
-    private static void WriteLog(string heading, Exception? exception)
+    internal static void WriteLog(string heading, Exception? exception)
     {
         try
         {

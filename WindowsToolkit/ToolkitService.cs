@@ -428,13 +428,31 @@ public sealed class ToolkitService
             };
 
             using var process = Process.Start(psi) ?? throw new InvalidOperationException($"Windows could not start {command.Exe}.");
-            var stdoutTask = process.StandardOutput.ReadToEndAsync();
-            var stderrTask = process.StandardError.ReadToEndAsync();
+            var stdout = new StringBuilder();
+            var stderr = new StringBuilder();
+            var stageIndex = Array.IndexOf(commands, command);
+            var readStdout = Task.Run(async () =>
+            {
+                while (await process.StandardOutput.ReadLineAsync() is { } line)
+                {
+                    lock (stdout) stdout.AppendLine(line);
+                    var match = Regex.Match(line, @"(\d{1,3}(?:\.\d+)?)\s*%");
+                    if (match.Success && double.TryParse(match.Groups[1].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var pct))
+                    {
+                        var overall = (int)Math.Clamp(stageIndex * 50 + Math.Round(Math.Clamp(pct, 0, 100) / 2d), 0, 100);
+                        progress?.Report($"{overall}|{command.Exe} is running: {pct:0}%");
+                    }
+                }
+            });
+            var readStderr = Task.Run(async () =>
+            {
+                while (await process.StandardError.ReadLineAsync() is { } line)
+                    lock (stderr) stderr.AppendLine(line);
+            });
             await process.WaitForExitAsync();
-            var stdout = await stdoutTask;
-            var stderr = await stderrTask;
-            report.AppendLine(stdout);
-            if (!string.IsNullOrWhiteSpace(stderr)) report.AppendLine("ERROR OUTPUT: " + stderr);
+            await Task.WhenAll(readStdout, readStderr);
+            report.AppendLine(stdout.ToString());
+            if (stderr.Length > 0) report.AppendLine("ERROR OUTPUT: " + stderr);
             report.AppendLine($"Exit code: {process.ExitCode}");
             report.AppendLine();
             await File.WriteAllTextAsync(file, report.ToString());

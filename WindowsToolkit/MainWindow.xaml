@@ -4,36 +4,21 @@
         xmlns:local="clr-namespace:WindowsToolkit"
         Title="Windows Toolkit" Height="820" Width="1280" MinHeight="700" MinWidth="1050"
         WindowStartupLocation="CenterScreen" Background="{StaticResource AppBackground}"
-        Foreground="#24364A" FontFamily="Segoe UI">
+        Foreground="#E5E7EB" FontFamily="Segoe UI">
     <Window.Resources>
-        <LinearGradientBrush x:Key="PanelGradient" StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#F7FAFD" Offset="0"/>
-            <GradientStop Color="#DCE6F0" Offset="1"/>
-        </LinearGradientBrush>
-        <LinearGradientBrush x:Key="PanelSoftGradient" StartPoint="0,0" EndPoint="1,0">
-            <GradientStop Color="#E7EEF5" Offset="0"/>
-            <GradientStop Color="#CFDCE9" Offset="1"/>
-        </LinearGradientBrush>
-        <LinearGradientBrush x:Key="ButtonGradient" StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#DCE7F1" Offset="0"/>
-            <GradientStop Color="#B8CADD" Offset="1"/>
-        </LinearGradientBrush>
-        <LinearGradientBrush x:Key="ButtonHoverGradient" StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#C7D8E8" Offset="0"/>
-            <GradientStop Color="#AFC4D9" Offset="1"/>
-        </LinearGradientBrush>
-        <LinearGradientBrush x:Key="ContentGradient" StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#2D4055" Offset="0"/>
-            <GradientStop Color="#D5E0EB" Offset="1"/>
-        </LinearGradientBrush>
-        <SolidColorBrush x:Key="Panel" Color="#E0E8F1"/>
-        <SolidColorBrush x:Key="PanelSoft" Color="#D7E2ED"/>
-        <SolidColorBrush x:Key="TextMuted" Color="#53677D"/>
-        <SolidColorBrush x:Key="Accent" Color="#6886A5"/>
+        <SolidColorBrush x:Key="PanelGradient" Color="#202938"/>
+        <SolidColorBrush x:Key="PanelSoftGradient" Color="#26364B"/>
+        <SolidColorBrush x:Key="ButtonGradient" Color="#26364B"/>
+        <SolidColorBrush x:Key="ButtonHoverGradient" Color="#3A506B"/>
+        <SolidColorBrush x:Key="ContentGradient" Color="#111827"/>
+        <SolidColorBrush x:Key="Panel" Color="#202938"/>
+        <SolidColorBrush x:Key="PanelSoft" Color="#26364B"/>
+        <SolidColorBrush x:Key="TextMuted" Color="#9CA3AF"/>
+        <SolidColorBrush x:Key="Accent" Color="#F59E0B"/>
         <Style TargetType="Button">
-            <Setter Property="Foreground" Value="#26384C"/>
+            <Setter Property="Foreground" Value="#E5E7EB"/>
             <Setter Property="Background" Value="{StaticResource ButtonGradient}"/>
-            <Setter Property="BorderBrush" Value="#A8BED3"/>
+            <Setter Property="BorderBrush" Value="#475569"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="14,10"/>
             <Setter Property="Margin" Value="0,0,0,9"/>
@@ -53,7 +38,7 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="ButtonBorder" Property="Background" Value="{StaticResource ButtonHoverGradient}"/>
-                                <Setter TargetName="ButtonBorder" Property="BorderBrush" Value="#DCE7F1"/>
+                                <Setter TargetName="ButtonBorder" Property="BorderBrush" Value="#3A506B"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.78"/>
@@ -68,7 +53,7 @@
         </Style>
         <Style x:Key="NavButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="Background" Value="{StaticResource ButtonGradient}"/>
-            <Setter Property="Foreground" Value="#34495E"/>
+            <Setter Property="Foreground" Value="#E5E7EB"/>
             <Setter Property="BorderBrush" Value="#26364B"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="HorizontalContentAlignment" Value="Left"/>
@@ -87,7 +72,7 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="NavBorder" Property="Background" Value="#293B55"/>
-                                <Setter TargetName="NavBorder" Property="BorderBrush" Value="#7897B5"/>
+                                <Setter TargetName="NavBorder" Property="BorderBrush" Value="#F59E0B"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="NavBorder" Property="Background" Value="#3A2B1B"/>
@@ -101,7 +86,7 @@
             </Setter>
         </Style>
         <Style TargetType="Thumb">
-            <Setter Property="Background" Value="#91A8BE"/>
+            <Setter Property="Background" Value="#64748B"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Thumb">
@@ -114,7 +99,7 @@
             <Setter Property="Width" Value="7"/>
             <Setter Property="MinWidth" Value="7"/>
             <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="#91A8BE"/>
+            <Setter Property="Foreground" Value="#64748B"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Opacity" Value="0.38"/>
             <Style.Triggers>
@@ -125,8 +110,8 @@
         </Style>
         <Style TargetType="DataGrid">
             <Setter Property="Background" Value="#131D30"/>
-            <Setter Property="Foreground" Value="#34495E"/>
-            <Setter Property="BorderBrush" Value="#B7C8D9"/>
+            <Setter Property="Foreground" Value="#E5E7EB"/>
+            <Setter Property="BorderBrush" Value="#334155"/>
             <Setter Property="RowBackground" Value="#172238"/>
             <Setter Property="AlternatingRowBackground" Value="#1D2A40"/>
             <Setter Property="GridLinesVisibility" Value="None"/>
@@ -150,35 +135,36 @@
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <Border Width="5" Height="42" CornerRadius="3" Background="#6F8EAD" Margin="0,0,13,0"/>
                 <StackPanel>
-                    <TextBlock Text="Windows Toolkit" FontSize="29" FontWeight="Bold" Foreground="#24364A"/>
-                    <TextBlock Text="PC MAINTENANCE  •  DIAGNOSTICS  •  OPTIMIZATION" Foreground="#60768D" FontSize="10" Margin="1,4,0,0"/>
+                    <TextBlock Text="Windows Toolkit" FontSize="29" FontWeight="Bold" Foreground="#E5E7EB"/>
+                    <TextBlock Text="PC MAINTENANCE  •  DIAGNOSTICS  •  OPTIMIZATION" Foreground="#9CA3AF" FontSize="10" Margin="1,4,0,0"/>
                 </StackPanel>
             </StackPanel>
             <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
-                <TextBlock Text="Design by Andiez" Foreground="#587895" FontSize="12" HorizontalAlignment="Right" FontWeight="SemiBold"/>
-                <TextBlock x:Name="AdminLabel" Text="Administrator" Foreground="#5D7186" FontSize="10" HorizontalAlignment="Right" Margin="0,4,0,0"/>
+                <TextBlock Text="Design by Andiez" Foreground="#F59E0B" FontSize="12" HorizontalAlignment="Right" FontWeight="SemiBold"/>
+                <TextBlock x:Name="AdminLabel" Text="Administrator" Foreground="#9CA3AF" FontSize="10" HorizontalAlignment="Right" Margin="0,4,0,0"/>
             </StackPanel>
         </Grid>
 
         <!-- Compact live gauges shown on every tool page. -->
-        <Border x:Name="MiniMetricsPanel" Grid.Row="1" Visibility="Collapsed" Background="{StaticResource PanelGradient}" BorderBrush="#B7C8D9" BorderThickness="1" CornerRadius="14" Padding="10" Margin="0,0,0,14">
+        <Border x:Name="MiniMetricsPanel" Grid.Row="1" Visibility="Collapsed" Background="{StaticResource PanelGradient}" BorderBrush="#334155" BorderThickness="1" CornerRadius="14" Padding="10" Margin="0,0,0,14">
             <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
                 <local:CircularGauge x:Name="MiniRamGauge" Label="RAM" ValueText="--%" DetailText="Memory" GaugeSize="88" StrokeThickness="7" Accent="#45D6C5" HorizontalAlignment="Center"/>
                 <local:CircularGauge x:Name="MiniCpuGauge" Grid.Column="1" Label="CPU" ValueText="--%" DetailText="Processor" GaugeSize="88" StrokeThickness="7" Accent="#A78BFA" HorizontalAlignment="Center"/>
                 <local:CircularGauge x:Name="MiniGpuGauge" Grid.Column="2" Label="GPU" ValueText="--%" DetailText="NVIDIA" GaugeSize="88" StrokeThickness="7" Accent="#6F8EAD" HorizontalAlignment="Center"/>
+                <local:CircularGauge x:Name="MiniSsdGauge" Grid.Column="3" Label="SSD" ValueText="N/A" DetailText="Reading disk..." GaugeSize="88" StrokeThickness="7" Accent="#F59E0B" HorizontalAlignment="Center"/>
             </Grid>
         </Border>
 
         <!-- Fixed navigation on the left; only the work area on the right scrolls. -->
         <Grid Grid.Row="2">
             <Grid.ColumnDefinitions><ColumnDefinition Width="250"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-            <Border Grid.Column="0" Background="#172238" BorderBrush="#B5C5D5" BorderThickness="1" CornerRadius="14" Padding="13" Margin="0,0,14,0">
+            <Border Grid.Column="0" Background="#202938" BorderBrush="#334155" BorderThickness="1" CornerRadius="14" Padding="13" Margin="0,0,14,0">
                 <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <StackPanel Grid.Row="0" Margin="7,5,7,14">
-                        <TextBlock Text="WORKSPACE" Foreground="#587895" FontSize="10" FontWeight="Bold"/>
-                        <TextBlock Text="Toolbox" Foreground="#24364A" FontSize="20" FontWeight="Bold" Margin="0,4,0,0"/>
+                        <TextBlock Text="WORKSPACE" Foreground="#F59E0B" FontSize="10" FontWeight="Bold"/>
+                        <TextBlock Text="Toolbox" Foreground="#E5E7EB" FontSize="20" FontWeight="Bold" Margin="0,4,0,0"/>
                     </StackPanel>
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False">
                         <StackPanel>
@@ -193,20 +179,20 @@
                             <Button Style="{StaticResource NavButton}" Content="▤   Disk Health &amp; Optimize" Click="Disk_Click"/>
                             <Button Style="{StaticResource NavButton}" Content="🔐   License &amp; Security Check" Click="License_Click"/>
                             <Button Style="{StaticResource NavButton}" Content="🧩   Driver Scanner" Click="Drivers_Click"/>
-                            <Separator Background="#B7C8D9" Margin="4,8,4,8"/>
+                            <Separator Background="#334155" Margin="4,8,4,8"/>
                             <Button Style="{StaticResource NavButton}" Content="⬇   Update Center" Click="Update_Click"/>
                         </StackPanel>
                     </ScrollViewer>
-                    <Border Grid.Row="2" Background="#1B2B43" CornerRadius="9" Padding="10" Margin="2,12,2,1">
+                    <Border Grid.Row="2" Background="#26364B" CornerRadius="9" Padding="10" Margin="2,12,2,1">
                         <StackPanel>
-                            <TextBlock Text="SYSTEM CARE" Foreground="#67D5C5" FontSize="10" FontWeight="Bold"/>
+                            <TextBlock Text="SYSTEM CARE" Foreground="#F59E0B" FontSize="10" FontWeight="Bold"/>
                             <TextBlock Text="Review changes before applying." Foreground="#536A80" FontSize="10" TextWrapping="Wrap" Margin="0,4,0,0"/>
                         </StackPanel>
                     </Border>
                 </Grid>
             </Border>
 
-            <Border Grid.Column="1" Background="{StaticResource ContentGradient}" BorderBrush="#B5C5D5" BorderThickness="1" CornerRadius="14" Padding="22">
+            <Border Grid.Column="1" Background="{StaticResource ContentGradient}" BorderBrush="#334155" BorderThickness="1" CornerRadius="14" Padding="22">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -216,31 +202,32 @@
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
                     <StackPanel Grid.Row="0" Margin="0,0,0,10">
-                        <TextBlock x:Name="PageTitle" Text="Dashboard" FontSize="22" FontWeight="Bold" Foreground="#24364A"/>
-                        <TextBlock x:Name="PageDescription" Text="Monitor memory and review the busiest processes." Foreground="#5D7186" Margin="0,4,0,0" FontSize="11"/>
+                        <TextBlock x:Name="PageTitle" Text="Dashboard" FontSize="22" FontWeight="Bold" Foreground="#E5E7EB"/>
+                        <TextBlock x:Name="PageDescription" Text="Monitor memory and review the busiest processes." Foreground="#9CA3AF" Margin="0,4,0,0" FontSize="11"/>
                         <Border Height="2" Width="48" Background="#6F8EAD" HorizontalAlignment="Left" CornerRadius="1" Margin="0,9,0,0"/>
                     </StackPanel>
                     <Border Grid.Row="1" Background="{StaticResource PanelSoftGradient}" CornerRadius="8" Padding="10" Margin="0,0,0,8">
-                        <TextBlock x:Name="ActionHint" Text="Choose a tool from the left navigation." TextWrapping="Wrap" Foreground="#435A70" FontSize="11"/>
+                        <TextBlock x:Name="ActionHint" Text="Choose a tool from the left navigation." TextWrapping="Wrap" Foreground="#CBD5E1" FontSize="11"/>
                     </Border>
                     <WrapPanel Grid.Row="2" x:Name="ActionPanel" Margin="0,0,0,8"/>
                     <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False">
                         <StackPanel>
-                            <Border x:Name="DashboardMeters" Background="#172238" BorderBrush="#B7C8D9" BorderThickness="1" CornerRadius="14" Padding="14" Margin="0,0,0,12">
+                            <Border x:Name="DashboardMeters" Background="#202938" BorderBrush="#334155" BorderThickness="1" CornerRadius="14" Padding="14" Margin="0,0,0,12">
                                 <Grid HorizontalAlignment="Stretch">
-                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
                                     <local:CircularGauge x:Name="MainRamGauge" Label="RAM" ValueText="--%" DetailText="Memory usage" GaugeSize="190" StrokeThickness="13" Accent="#45D6C5" HorizontalAlignment="Center"/>
                                     <local:CircularGauge x:Name="MainCpuGauge" Grid.Column="1" Label="CPU" ValueText="--%" DetailText="Processor load" GaugeSize="190" StrokeThickness="13" Accent="#A78BFA" HorizontalAlignment="Center"/>
                                     <local:CircularGauge x:Name="MainGpuGauge" Grid.Column="2" Label="GPU" ValueText="--%" DetailText="NVIDIA graphics" GaugeSize="190" StrokeThickness="13" Accent="#6F8EAD" HorizontalAlignment="Center"/>
+                                    <local:CircularGauge x:Name="MainSsdGauge" Grid.Column="3" Label="SSD" ValueText="N/A" DetailText="Reading disk..." GaugeSize="170" StrokeThickness="12" Accent="#F59E0B" HorizontalAlignment="Center"/>
                                 </Grid>
                             </Border>
-                            <Border x:Name="ProgressPanel" Visibility="Collapsed" Background="#172238" BorderBrush="#B7C8D9" BorderThickness="1" CornerRadius="9" Padding="11" Margin="0,0,0,10">
+                            <Border x:Name="ProgressPanel" Visibility="Collapsed" Background="#202938" BorderBrush="#334155" BorderThickness="1" CornerRadius="9" Padding="11" Margin="0,0,0,10">
                                 <StackPanel>
                                     <DockPanel Margin="0,0,0,7">
-                                        <TextBlock x:Name="ProgressLabel" Text="Ready" Foreground="#2D4055" FontSize="11"/>
-                                        <TextBlock x:Name="ProgressPercent" Text="0%" Foreground="#6886A5" FontWeight="Bold" DockPanel.Dock="Right"/>
+                                        <TextBlock x:Name="ProgressLabel" Text="Ready" Foreground="#202938" FontSize="11"/>
+                                        <TextBlock x:Name="ProgressPercent" Text="0%" Foreground="#F59E0B" FontWeight="Bold" DockPanel.Dock="Right"/>
                                     </DockPanel>
-                                    <ProgressBar x:Name="OperationProgress" Minimum="0" Maximum="100" Value="0" Height="8" Background="#D4DFE9" Foreground="#7897B5" BorderThickness="0"/>
+                                    <ProgressBar x:Name="OperationProgress" Minimum="0" Maximum="100" Value="0" Height="8" Background="#334155" Foreground="#F59E0B" BorderThickness="0"/>
                                 </StackPanel>
                             </Border>
                             <DataGrid x:Name="ProcessGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" Visibility="Visible" Height="300" Margin="0,4,0,10">
@@ -250,11 +237,11 @@
                                     <DataGridTextColumn Header="RAM (MB)" Binding="{Binding RamMb}" Width="100"/>
                                 </DataGrid.Columns>
                             </DataGrid>
-                            <TextBox x:Name="OutputBox" Visibility="Collapsed" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="#111C30" Foreground="#34495E" BorderBrush="#B5C5D5" BorderThickness="1" Padding="14" MinHeight="180" FontFamily="Segoe UI" FontSize="12"/>
+                            <TextBox x:Name="OutputBox" Visibility="Collapsed" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="#111C30" Foreground="#E5E7EB" BorderBrush="#334155" BorderThickness="1" Padding="14" MinHeight="180" FontFamily="Segoe UI" FontSize="12"/>
                         </StackPanel>
                     </ScrollViewer>
-                    <Border Grid.Row="4" BorderBrush="#B5C5D5" BorderThickness="0,1,0,0" Padding="0,9,0,0" Margin="0,7,0,0">
-                        <TextBlock x:Name="StatusText" Text="Ready" Foreground="#587895" FontSize="10"/>
+                    <Border Grid.Row="4" BorderBrush="#334155" BorderThickness="0,1,0,0" Padding="0,9,0,0" Margin="0,7,0,0">
+                        <TextBlock x:Name="StatusText" Text="Ready" Foreground="#F59E0B" FontSize="10"/>
                     </Border>
                 </Grid>
             </Border>

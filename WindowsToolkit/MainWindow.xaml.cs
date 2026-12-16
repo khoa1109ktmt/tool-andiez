@@ -19,6 +19,8 @@ public partial class MainWindow : Window
     private readonly UpdateService _updater = new();
     private readonly DispatcherTimer _metricsTimer = new() { Interval = TimeSpan.FromSeconds(3) };
     private bool _metricsRefreshing;
+    private DateTime _lastDiskSnapshotAt = DateTime.MinValue;
+    private (bool HealthAvailable, double Health, string ValueText, string Detail, string Label) _cachedDiskSnapshot = (false, double.NaN, "N/A", "Reading disk...", "SSD");
     public MainWindow()
     {
         InitializeComponent();
@@ -82,23 +84,25 @@ public partial class MainWindow : Window
     }
 
     private static bool IsAdministrator() => new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
+    private static string FormatMenuTitle(string label) => Regex.Replace(label, @"\b[a-z]", m => m.Value.ToUpperInvariant());
+
     private void SetPage(string title, string description, string hint, bool grid = false)
     {
-        PageTitle.Text = title; PageDescription.Text = description; ActionHint.Text = hint;
+        PageTitle.Text = FormatMenuTitle(title); PageDescription.Text = description; ActionHint.Text = hint;
         DashboardMeters.Visibility = Visibility.Collapsed; MiniMetricsPanel.Visibility = Visibility.Visible;
         ActionPanel.Children.Clear(); ProgressPanel.Visibility = Visibility.Collapsed; ProcessGrid.Visibility = grid ? Visibility.Visible : Visibility.Collapsed;
         OutputBox.Visibility = grid ? Visibility.Collapsed : Visibility.Visible; OutputBox.Clear();
     }
     private void AddAction(string label, Action action, bool warning = false)
     {
-        var b = new Button { Content = label, MinWidth = 175, Background = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#26364B")!, Foreground = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#F1F5F9")!, BorderBrush = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#3A506B")! };
+        var b = new Button { Content = FormatMenuTitle(label), MinWidth = 175, Background = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#26364B")!, Foreground = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#F1F5F9")!, BorderBrush = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#3A506B")! };
         b.Click += (_, _) => { try { action(); } catch (Exception ex) { ShowOutput("ERROR: " + ex.Message); } };
         ActionPanel.Children.Add(b);
     }
     private void ShowOutput(string value) { OutputBox.Visibility = Visibility.Visible; ProcessGrid.Visibility = Visibility.Collapsed; OutputBox.Text = value; StatusText.Text = "Completed • " + DateTime.Now.ToString("HH:mm:ss"); }
     private void AddAsyncAction(string label, Func<IProgress<string>, Task<string>> action, bool warning = false)
     {
-        var b = new Button { Content = label, MinWidth = 210, Background = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#26364B")!, Foreground = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#F1F5F9")!, BorderBrush = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#3A506B")! };
+        var b = new Button { Content = FormatMenuTitle(label), MinWidth = 210, Background = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#26364B")!, Foreground = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#F1F5F9")!, BorderBrush = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#3A506B")! };
         b.Click += async (_, _) =>
         {
             b.IsEnabled = false;
@@ -187,6 +191,9 @@ public partial class MainWindow : Window
         var cpu = _tools.GetCpuLoad();
         UpdateGauge(MiniCpuGauge, cpu, $"{cpu:0}%", "Processor");
         UpdateGauge(MainCpuGauge, cpu, $"{cpu:0}%", _tools.GetCpuName());
+        UpdateGauge(MiniSsdGauge, _cachedDiskSnapshot.HealthAvailable ? _cachedDiskSnapshot.Health : double.NaN, _cachedDiskSnapshot.ValueText, _cachedDiskSnapshot.Detail);
+        UpdateGauge(MainSsdGauge, _cachedDiskSnapshot.HealthAvailable ? _cachedDiskSnapshot.Health : double.NaN, _cachedDiskSnapshot.ValueText, _cachedDiskSnapshot.Detail);
+        MiniSsdGauge.Label = MainSsdGauge.Label = _cachedDiskSnapshot.Label;
         ProcessGrid.Visibility = Visibility.Collapsed;
         StatusText.Text = "Snapshot updated • " + DateTime.Now.ToString("HH:mm:ss");
     }
@@ -208,7 +215,8 @@ public partial class MainWindow : Window
                 var memory = _tools.GetMemory();
                 var cpu = _tools.GetCpuLoad();
                 var gpu = ReadNvidiaTelemetry();
-                return (memory, cpu, gpu);
+                var disk = DateTime.UtcNow - _lastDiskSnapshotAt >= TimeSpan.FromSeconds(60) ? _tools.GetDashboardDiskSnapshot() : _cachedDiskSnapshot;
+                return (memory, cpu, gpu, disk);
             });
             var m = snapshot.memory;
             UpdateGauge(MiniRamGauge, m.Percent, $"{m.Percent:0}%", $"{m.UsedGb:0.0}/{m.TotalGb:0.0} GB");
@@ -216,6 +224,12 @@ public partial class MainWindow : Window
             UpdateGauge(MiniCpuGauge, snapshot.cpu, $"{snapshot.cpu:0}%", "Processor");
             UpdateGauge(MainCpuGauge, snapshot.cpu, $"{snapshot.cpu:0}%", _tools.GetCpuName());
             var gpu = snapshot.gpu;
+            _cachedDiskSnapshot = snapshot.disk;
+            _lastDiskSnapshotAt = DateTime.UtcNow;
+            var disk = snapshot.disk;
+            UpdateGauge(MiniSsdGauge, disk.HealthAvailable ? disk.Health : double.NaN, disk.ValueText, disk.Detail);
+            UpdateGauge(MainSsdGauge, disk.HealthAvailable ? disk.Health : double.NaN, disk.ValueText, disk.Detail);
+            MiniSsdGauge.Label = MainSsdGauge.Label = disk.Label;
             var gpuText = gpu.Available ? $"{gpu.Usage:0}%" : "N/A";
             var gpuDetail = gpu.Available
                 ? $"{gpu.Temperature:0} °C • VRAM {gpu.MemoryUsed:0}/{gpu.MemoryTotal:0} MB"

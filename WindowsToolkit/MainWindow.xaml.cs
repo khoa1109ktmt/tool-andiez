@@ -23,7 +23,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _metricsTimer = new() { Interval = TimeSpan.FromSeconds(3) };
     private bool _metricsRefreshing;
     private static readonly object CpuSensorLock = new();
-    private static readonly Computer CpuSensorComputer = new() { IsCpuEnabled = true };
+    private static readonly Computer CpuSensorComputer = new() { IsCpuEnabled = true, IsMotherboardEnabled = true };
     private static bool _cpuSensorComputerOpened;
     private List<ToolkitService.CrackLicenseKeyCandidate> _pendingCrackCandidates = new();
     private DateTime _lastDiskSnapshotAt = DateTime.MinValue;
@@ -430,27 +430,60 @@ public partial class MainWindow : Window
                     _cpuSensorComputerOpened = true;
                 }
 
-                foreach (var cpu in CpuSensorComputer.Hardware.Where(h => h.HardwareType == HardwareType.Cpu))
-                {
-                    cpu.Update();
-                    var sensors = new List<ISensor>();
-                    CollectCpuSensors(cpu, sensors);
-                    var temperatures = sensors
-                        .Where(s => s.SensorType == SensorType.Temperature && s.Value.HasValue)
-                        .Select(s => new { s.Name, Value = (double)s.Value!.Value })
-                        .Where(s => s.Value is >= 0 and <= 120)
-                        .ToList();
+                var cpuTemperatures = new List<(string Name, double Value)>();
+                var motherboardCpuTemperatures = new List<(string Name, double Value)>();
 
-                    var package = temperatures.FirstOrDefault(s =>
-                        s.Name.Contains("Package", StringComparison.OrdinalIgnoreCase) ||
-                        s.Name.Contains("CPU", StringComparison.OrdinalIgnoreCase));
-                    if (package is not null) return package.Value;
-                    if (temperatures.Count > 0) return temperatures.Max(s => s.Value);
+                // Some Intel boards expose the package temperature through the CPU
+                // hardware node, while others expose it through the motherboard/Super-I/O node.
+                foreach (var hardware in CpuSensorComputer.Hardware)
+                {
+                    if (hardware.HardwareType is not (HardwareType.Cpu or HardwareType.Motherboard))
+                        continue;
+
+                    try
+                    {
+                        hardware.Update();
+                        var sensors = new List<ISensor>();
+                        CollectCpuSensors(hardware, sensors);
+
+                        foreach (var sensor in sensors)
+                        {
+                            if (sensor.SensorType != SensorType.Temperature || sensor.Value is not float rawValue)
+                                continue;
+
+                            var value = (double)rawValue;
+                            if (!double.IsFinite(value) || value is < 20 or > 120)
+                                continue;
+
+                            var item = (sensor.Name, value);
+                            if (hardware.HardwareType == HardwareType.Cpu)
+                                cpuTemperatures.Add(item);
+                            else if (sensor.Name.Contains("CPU", StringComparison.OrdinalIgnoreCase) ||
+                                     sensor.Name.Contains("Package", StringComparison.OrdinalIgnoreCase))
+                                motherboardCpuTemperatures.Add(item);
+                        }
+                    }
+                    catch
+                    {
+                        // A failing motherboard sensor must not prevent reading CPU package sensors.
+                    }
                 }
+
+                // Prefer the actual CPU package sensor, then CPU core sensors.
+                var package = cpuTemperatures.FirstOrDefault(s =>
+                    s.Name.Contains("Package", StringComparison.OrdinalIgnoreCase));
+                if (package.Value > 0) return package.Value;
+
+                var cpuNamed = cpuTemperatures.FirstOrDefault(s =>
+                    s.Name.Contains("CPU", StringComparison.OrdinalIgnoreCase));
+                if (cpuNamed.Value > 0) return cpuNamed.Value;
+
+                if (cpuTemperatures.Count > 0) return cpuTemperatures.Max(s => s.Value);
+                if (motherboardCpuTemperatures.Count > 0) return motherboardCpuTemperatures.Max(s => s.Value);
             }
             catch
             {
-                // Sensor access can be unavailable on some motherboards or without driver permissions.
+                // Keep the dashboard alive when hardware telemetry is unavailable.
             }
         }
 

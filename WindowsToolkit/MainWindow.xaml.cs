@@ -477,9 +477,9 @@ public partial class MainWindow : Window
         SetPage("Sức khỏe & tối ưu ổ đĩa", "Kiểm tra tình trạng ổ đĩa, dung lượng và tối ưu HDD/SSD an toàn.", "Thông tin sức khỏe phụ thuộc bộ điều khiển và trình điều khiển ổ đĩa. Một số ổ USB, RAID hoặc ổ ảo không cung cấp đầy đủ dữ liệu SMART. Windows sẽ tự chọn chống phân mảnh cho HDD hoặc TRIM cho SSD khi được hỗ trợ.");
         AddAsyncAction("Kiểm tra sức khỏe ổ đĩa", async progress =>
         {
-            progress.Report("15|Reading physical disk health...");
+            progress.Report("15|Đang đọc thông tin sức khỏe ổ đĩa...");
             var report = await Task.Run(() => _tools.GetDiskHealthReport());
-            progress.Report("100|Disk health scan completed.");
+            progress.Report("100|Đã hoàn tất kiểm tra sức khỏe ổ đĩa.");
             return report;
         });
         AddAsyncAction("Tối ưu tất cả ổ đĩa cố định", async progress =>
@@ -497,7 +497,7 @@ public partial class MainWindow : Window
         SetPage("Quét trình điều khiển", "Chỉ liệt kê thiết bị được Windows xác định là chưa cài trình điều khiển.", "Chức năng lọc theo mã lỗi 28 (chưa cài driver). Thiết bị đang hoạt động bình thường và cảnh báo khác sẽ không hiển thị. Chỉ tải driver từ trang hỗ trợ chính hãng; kiểm tra đúng model và phiên bản Windows trước khi cài.");
         AddAsyncAction("Quét driver còn thiếu", async progress =>
         {
-            progress.Report("15|Checking Plug and Play devices for missing drivers...");
+            progress.Report("15|Đang kiểm tra thiết bị thiếu trình điều khiển...");
             var report = await Task.Run(() => driverService.CreateMissingDriverReport(progress));
             return report;
         });
@@ -523,9 +523,9 @@ public partial class MainWindow : Window
 
         AddAsyncAction("Kiểm tra bản quyền Windows & Office", async progress =>
         {
-            progress.Report("10|Checking Windows activation status...");
+            progress.Report("10|Đang kiểm tra trạng thái kích hoạt Windows...");
             var report = await Task.Run(() => _tools.GetLicenseSecurityReport(progress));
-            progress.Report("80|Checking crack indicators and matching invalid license keys...");
+            progress.Report("80|Đang kiểm tra dấu hiệu công cụ kích hoạt và khóa bản quyền cần xem xét...");
             ToolkitService.CrackLicenseKeyReview review;
             try
             {
@@ -542,7 +542,7 @@ public partial class MainWindow : Window
                     "Windows Toolkit • License scan warning",
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);
-                progress.Report("100|License scan completed with a crack-review warning.");
+                progress.Report("100|Đã hoàn tất kiểm tra bản quyền; có mục cần xem xét.");
                 return report;
             }
 
@@ -598,7 +598,7 @@ public partial class MainWindow : Window
                     MessageBoxImage.Information);
             }
 
-            progress.Report("100|Windows and Office license scan completed.");
+            progress.Report("100|Đã hoàn tất kiểm tra bản quyền Windows và Office.");
             return report;
         });
         AddAction("Mở cài đặt kích hoạt Windows", () => Process.Start(new ProcessStartInfo("ms-settings:activation") { UseShellExecute = true }));
@@ -754,7 +754,7 @@ public partial class MainWindow : Window
         SetPage("Cập nhật ứng dụng", "Kiểm tra phiên bản Windows Toolkit mới được phát hành trên GitHub.", "Tệp cập nhật được tải từ GitHub Releases chính thức và xác minh mã SHA-256 trước khi cài đặt.");
         AddAsyncAction("Kiểm tra cập nhật", async progress =>
         {
-            progress.Report("Checking GitHub Releases...");
+            progress.Report("Đang kiểm tra bản phát hành trên GitHub...");
             var result = await _updater.CheckAsync();
             if (!result.IsAvailable)
                 return $"You are using the latest version.\r\nCurrent version: {result.CurrentVersion}";
@@ -767,9 +767,9 @@ public partial class MainWindow : Window
             if (!result.IsAvailable) return $"You already have the latest version ({result.CurrentVersion}).";
             if (!Confirm($"Download Windows Toolkit {result.LatestVersion} and install it? The app will close and reopen after updating."))
                 return "Update cancelled.";
-            progress.Report("Downloading update from GitHub...");
+            progress.Report("Đang tải bản cập nhật từ GitHub...");
             var downloaded = await _updater.DownloadAndVerifyAsync(result, progress);
-            progress.Report("Preparing installer...");
+            progress.Report("Đang chuẩn bị cài đặt...");
             _updater.LaunchInstaller(downloaded);
             Application.Current.Shutdown();
             return "The updater is starting.";

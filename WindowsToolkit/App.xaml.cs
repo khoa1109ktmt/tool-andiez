@@ -1,5 +1,3 @@
-using System.IO;
-using System.Text;
 using System.Windows;
 using System.Windows.Threading;
 
@@ -7,10 +5,6 @@ namespace WindowsToolkit;
 
 public partial class App : Application
 {
-    private static readonly string LogPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "WindowsToolkit", "startup.log");
-
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -26,8 +20,7 @@ public partial class App : Application
         {
             WriteLog("WPF dispatcher exception", args.Exception);
             MessageBox.Show(
-                "Windows Toolkit gặp lỗi khi đang chạy. Chi tiết đã được lưu tại:\n" + LogPath +
-                "\n\n" + args.Exception.Message,
+                "Windows Toolkit gặp lỗi khi đang chạy. Chi tiết lỗi:\n\n" + args.Exception.Message,
                 "Windows Toolkit - Application Error",
                 MessageBoxButton.OK, MessageBoxImage.Error);
             args.Handled = true;
@@ -74,25 +67,13 @@ public partial class App : Application
         {
             WriteLog("Application startup failed", ex);
             MessageBox.Show(
-                "Windows Toolkit không thể khởi động. Nhật ký lỗi đã được lưu tại:\n" + LogPath +
-                "\n\nLỗi: " + ex.Message,
+                "Windows Toolkit không thể khởi động. Chi tiết lỗi:\n\n" + ex.Message,
                 "Windows Toolkit - Startup Error",
                 MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(-1);
         }
     }
 
-    internal static void WriteLog(string heading, Exception? exception)
-    {
-        try
-        {
-            var directory = Path.GetDirectoryName(LogPath)!;
-            Directory.CreateDirectory(directory);
-            var details = exception?.ToString() ?? "No exception details.";
-            File.AppendAllText(LogPath,
-                $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {heading}{Environment.NewLine}{details}{Environment.NewLine}{new string('-', 72)}{Environment.NewLine}",
-                Encoding.UTF8);
-        }
-        catch { }
-    }
+    // Không ghi nhật ký ra đĩa; lỗi được thông báo trực tiếp trong cửa sổ ứng dụng.
+    internal static void WriteLog(string heading, Exception? exception) { }
 }

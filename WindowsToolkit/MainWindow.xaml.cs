@@ -60,8 +60,47 @@ public partial class MainWindow : Window
     }
     private void ShowDashboard()
     {
-        SetPage("Dashboard & RAM", "Live memory snapshot and top processes.", "Refresh the system snapshot. High memory usage alone does not mean Windows needs a RAM cleaner.", true);
+        SetPage("Dashboard & RAM", "Scan memory-heavy apps and safely close selected user applications.", "Optimize RAM scans visible user apps using significant memory. You decide which apps to close; the toolkit never force-kills them. Optional services are handled separately with a backup and confirmation.", true);
         AddAction("Refresh RAM & processes", RefreshDashboard);
+        AddAction("Scan & Optimize RAM", OptimizeRam, true);
+        AddAction("Inspect optional services", () => ShowOutput(_tools.GetServiceReport()));
+        AddAction("Apply optional service profile", () =>
+        {
+            if (Confirm("Apply the optional service profile? This changes only the selected optional services, saves a baseline first, and does not touch Print Spooler or protected Windows/NVIDIA/Xbox services. Some features may stop working until restored."))
+                ShowOutput(_tools.ApplyServiceProfile());
+        }, true);
+        RefreshDashboard();
+    }
+
+    private void OptimizeRam()
+    {
+        var candidates = _tools.GetRamOptimizationCandidates();
+        if (candidates.Count == 0)
+        {
+            ShowOutput("No eligible visible applications using at least 150 MB of RAM were found. No processes were changed.");
+            RefreshDashboard();
+            return;
+        }
+
+        var report = new System.Text.StringBuilder("APPS USING THE MOST RAM (eligible visible user apps)\\r\\n");
+        foreach (var app in candidates)
+            report.AppendLine($"{app.Name} | PID {app.Id} | {app.RamMb:0} MB | {app.WindowTitle}");
+        report.AppendLine("\\r\\nChoose Yes for each app you are not using. No app will be force-terminated. Save your work first.");
+        var closed = new System.Text.StringBuilder();
+        foreach (var app in candidates)
+        {
+            var answer = MessageBox.Show(
+                $"Close this application gracefully?\\r\\n\\r\\n{app.Name}\\r\\nRAM: {app.RamMb:0} MB\\r\\nWindow: {app.WindowTitle}\\r\\n\\r\\nChoose No if you are using it or have unsaved work.",
+                "Windows Toolkit • RAM Optimization",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+            if (answer != MessageBoxResult.Yes) continue;
+            var result = _tools.CloseApplicationGracefully(app.Id);
+            closed.AppendLine(result);
+        }
+
+        ShowOutput(report + "\\r\\nRESULTS\\r\\n" + (closed.Length == 0 ? "No applications were closed." : closed.ToString()) +
+                   "\\r\\nWindows manages standby/cache memory automatically. A lower RAM percentage is not always better; do not close apps you need.");
         RefreshDashboard();
     }
     private void RefreshDashboard()

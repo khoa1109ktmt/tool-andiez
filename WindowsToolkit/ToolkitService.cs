@@ -195,7 +195,7 @@ public sealed class ToolkitService
         RequireAdmin();
         EnsureData();
         var file = Path.Combine(DataDir, $"Repair_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
-        var report = new StringBuilder($"WINDOWS REPAIR REPORT • {DateTime.Now:yyyy-MM-dd HH:mm:ss}\\r\\n");
+        var report = new StringBuilder($"WINDOWS REPAIR REPORT • {DateTime.Now:yyyy-MM-dd HH:mm:ss}\r\n");
         var commands = new[]
         {
             (Exe: "dism.exe", Args: "/Online /Cleanup-Image /RestoreHealth", Stage: "Step 1/2: DISM is checking and repairing the Windows image. This may take 10–30 minutes or longer."),
@@ -233,7 +233,7 @@ public sealed class ToolkitService
         await File.WriteAllTextAsync(file, report.ToString());
         Log("DISM and SFC repair sequence completed.");
         progress?.Report("Windows repair finished. Open the report to review the result.");
-        return report + "\\r\\nRepair report saved to:\\r\\n" + file;
+        return report.ToString() + "\r\nRepair report saved to:\r\n" + file;
     }
     public void OpenBackupFolder() { EnsureData(); Process.Start(new ProcessStartInfo("explorer.exe", $"\\\"{DataDir}\\\"") { UseShellExecute = true }); }
 }

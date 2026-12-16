@@ -610,7 +610,8 @@ public partial class MainWindow : Window
                     $"Trạng thái: {candidate.LicenseStatus}\r\n" +
                     $"Key nhận diện: *****-{candidate.LastFive}\r\n" +
                     $"Bằng chứng phát hiện: {candidate.Evidence}\r\n\r\n" +
-                    "Windows Toolkit sẽ chỉ gỡ key được hiển thị ở trên. Key bản quyền hợp lệ khác sẽ không bị tác động.\r\n\r\n" +
+                    "LƯU Ý: Kênh KMS/Volume có thể là bản quyền hợp lệ của công ty/trường học; chỉ tiếp tục nếu bạn xác nhận key này không thuộc tổ chức của mình.\r\n" +
+                    "Windows Toolkit sẽ kiểm tra lại đúng key trước khi gỡ. Key Retail/OEM khác không bị tác động.\r\n\r\n" +
                     "Bạn xác nhận gỡ key này chứ?";
 
                 var answer = MessageBox.Show(details, "XÁC NHẬN GỠ KEY • " + candidate.ProductName, MessageBoxButton.YesNo, MessageBoxImage.Warning);

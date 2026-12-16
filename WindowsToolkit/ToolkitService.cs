@@ -43,7 +43,7 @@ public sealed class ToolkitService
     private static void RunPowerCfgChecked(string arguments)
     {
         var output = Run("powercfg.exe", arguments);
-        if (output.Contains("Exit code:", StringComparison.OrdinalIgnoreCase))
+        if (output.Contains("Mã kết thúc:", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Windows không thể áp dụng thiết lập nguồn điện: " + output);
     }
 
@@ -225,7 +225,7 @@ public sealed class ToolkitService
     [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)] private static extern bool GlobalMemoryStatusEx([In, Out] MemoryStatus buffer);
     public MemoryInfo GetMemory()
     {
-        var m = new MemoryStatus(); if (!GlobalMemoryStatusEx(m)) throw new InvalidOperationException("Could not read memory status.");
+        var m = new MemoryStatus(); if (!GlobalMemoryStatusEx(m)) throw new InvalidOperationException("Không thể đọc trạng thái bộ nhớ.");
         double total = m.TotalPhys / 1073741824d, free = m.AvailPhys / 1073741824d;
         return new(total, free, total - free, (int)m.MemoryLoad);
     }
@@ -235,7 +235,7 @@ public sealed class ToolkitService
         {
             using var key = Registry.LocalMachine.OpenSubKey(@"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0");
             var name = key?.GetValue("ProcessorNameString")?.ToString();
-            return string.IsNullOrWhiteSpace(name) ? "Processor name unavailable" : name.Trim();
+            return string.IsNullOrWhiteSpace(name) ? "Không xác định được tên bộ xử lý" : name.Trim();
         }
         catch { return "Processor name unavailable"; }
     }
@@ -345,7 +345,7 @@ public sealed class ToolkitService
     private static void GuardProtected(string name) { if (string.Equals(name, Spooler, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Print Spooler is protected and cannot be modified."); }
     public string ApplyServiceProfile()
     {
-        RequireAdmin(); SaveBaseline(); var b = new StringBuilder("OPTIONAL SERVICE PROFILE\r\n");
+        RequireAdmin(); SaveBaseline(); var b = new StringBuilder("CẤU HÌNH DỊCH VỤ TÙY CHỌN\r\n");
         var settings = new Dictionary<string, string> { ["SysMain"]="disabled", ["WSearch"]="demand", ["Fax"]="disabled", ["RemoteRegistry"]="disabled", ["RetailDemo"]="disabled", ["MapsBroker"]="demand", ["WMPNetworkSvc"]="demand" };
         foreach (var item in settings)
         {
@@ -358,9 +358,9 @@ public sealed class ToolkitService
     }
     public string RestoreServices()
     {
-        RequireAdmin(); if (!File.Exists(BaselineFile)) return "No service baseline exists. Nothing was changed.";
+        RequireAdmin(); if (!File.Exists(BaselineFile)) return "Không tìm thấy bản sao lưu cấu hình dịch vụ. Không có thay đổi nào được thực hiện.";
         var items = JsonSerializer.Deserialize<List<ServiceBaseline>>(File.ReadAllText(BaselineFile)) ?? [];
-        var b = new StringBuilder("RESTORE ORIGINAL SERVICE SETTINGS\r\n");
+        var b = new StringBuilder("KHÔI PHỤC CẤU HÌNH DỊCH VỤ BAN ĐẦU\r\n");
         foreach (var item in items)
         {
             GuardProtected(item.Name);
@@ -874,13 +874,13 @@ public sealed class ToolkitService
         psi.ArgumentList.Add("Bypass");
         psi.ArgumentList.Add("-Command");
         psi.ArgumentList.Add(command);
-        using var process = Process.Start(psi) ?? throw new InvalidOperationException("Could not start PowerShell.");
+        using var process = Process.Start(psi) ?? throw new InvalidOperationException("Không thể khởi chạy PowerShell.");
         var outputTask = process.StandardOutput.ReadToEndAsync();
         var errorTask = process.StandardError.ReadToEndAsync();
         if (!process.WaitForExit(timeoutMs))
         {
             process.Kill(true);
-            throw new TimeoutException("Disk health query timed out.");
+            throw new TimeoutException("Đã hết thời gian chờ khi kiểm tra sức khỏe ổ đĩa.");
         }
         var output = outputTask.GetAwaiter().GetResult();
         var error = errorTask.GetAwaiter().GetResult();
@@ -959,7 +959,7 @@ public sealed class ToolkitService
             var temperature = "";
             var hours = "";
             double? health = null;
-            var source = "SMART status only; no reliable percentage";
+            var source = "Chỉ có trạng thái SMART; không có phần trăm đáng tin cậy";
 
             // smartctl 7.5 normalizes endurance data across ATA, SCSI and NVMe.
             if (root.TryGetProperty("endurance_used", out var endurance) &&
@@ -1052,7 +1052,7 @@ public sealed class ToolkitService
                 var health = 100d - wear;
                 return (true, health, $"{health:0}%", detail, label);
             }
-            return (false, double.NaN, "N/A", detail, label);
+            return (false, double.NaN, "Không có dữ liệu", detail, label);
         }
         catch { return (false, double.NaN, "N/A", detail, "DISK"); }
     }
@@ -1060,14 +1060,14 @@ public sealed class ToolkitService
     public string GetDiskHealthReport()
     {
         var report = new StringBuilder($"DISK HEALTH MONITOR • {DateTime.Now:yyyy-MM-dd HH:mm:ss}\r\n");
-        report.AppendLine("SMART / STORAGE RELIABILITY");
+        report.AppendLine("SMART / ĐỘ TIN CẬY LƯU TRỮ");
         var systemDiskNumber = GetSystemPhysicalDiskNumber();
         if (systemDiskNumber.HasValue)
         {
             var smart = ReadSmartctl(systemDiskNumber.Value);
             report.AppendLine($"SMARTCTL SYSTEM DISK: PhysicalDrive{systemDiskNumber.Value}");
-            report.AppendLine($"MODEL: {(string.IsNullOrWhiteSpace(smart?.Model) ? "Not reported" : smart.Model)}");
-            report.AppendLine($"SMART STATUS: {smart?.Status ?? "Unavailable"}");
+            report.AppendLine($"MODEL: {(string.IsNullOrWhiteSpace(smart?.Model) ? "Không có dữ liệu" : smart.Model)}");
+            report.AppendLine($"SMART STATUS: {smart?.Status ?? "Không khả dụng"}");
             report.AppendLine($"SMART HEALTH: {(smart?.Health is double smartHealth ? smartHealth.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "% remaining" : "N/A")}");
             report.AppendLine($"HEALTH SOURCE: {smart?.Source ?? "smartctl unavailable or drive did not expose usable data"}");
             report.AppendLine($"TEMPERATURE: {(string.IsNullOrWhiteSpace(smart?.Temperature) ? "Not reported" : smart.Temperature)}");
@@ -1109,8 +1109,8 @@ public sealed class ToolkitService
 
         if (!found)
         {
-            report.AppendLine("Windows Storage Management did not return physical-disk reliability data.");
-            report.AppendLine("Basic disk status (not a SMART health percentage):");
+            report.AppendLine("Windows Storage Management không trả về dữ liệu độ tin cậy của ổ đĩa vật lý.");
+            report.AppendLine("Trạng thái cơ bản của ổ đĩa (không phải phần trăm sức khỏe SMART):");
             try
             {
                 report.AppendLine(RunPowerShell("Get-CimInstance Win32_DiskDrive | ForEach-Object { '{0}|{1}|{2}|{3:N1} GB' -f $_.Model,$_.Status,$_.MediaType,($_.Size/1GB) }"));
@@ -1143,7 +1143,7 @@ public sealed class ToolkitService
             .Select(d => d.Name.TrimEnd('\\'))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
-        if (drives.Count == 0) return "No ready fixed drives were found.";
+        if (drives.Count == 0) return "Không tìm thấy ổ đĩa cố định nào sẵn sàng để tối ưu.";
 
         var report = new StringBuilder($"WINDOWS DRIVE OPTIMIZATION • {DateTime.Now:yyyy-MM-dd HH:mm:ss}\r\n");
         for (var index = 0; index < drives.Count; index++)
@@ -1166,7 +1166,7 @@ public sealed class ToolkitService
             psi.ArgumentList.Add("/U");
             psi.ArgumentList.Add("/V");
 
-            using var process = Process.Start(psi) ?? throw new InvalidOperationException("Windows could not start the drive optimization tool.");
+            using var process = Process.Start(psi) ?? throw new InvalidOperationException("Windows không thể khởi chạy công cụ tối ưu ổ đĩa.");
             var stdout = new StringBuilder();
             var stderr = new StringBuilder();
             var readOutput = Task.Run(async () =>
@@ -1303,7 +1303,7 @@ try {{
         psi.ArgumentList.Add("-EncodedCommand");
         psi.ArgumentList.Add(encoded);
 
-        using var process = Process.Start(psi) ?? throw new InvalidOperationException("Could not start PowerShell to configure DNS.");
+        using var process = Process.Start(psi) ?? throw new InvalidOperationException("Không thể khởi chạy PowerShell để cấu hình DNS.");
         var outputTask = process.StandardOutput.ReadToEndAsync();
         var errorTask = process.StandardError.ReadToEndAsync();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
@@ -1311,12 +1311,12 @@ try {{
         catch (OperationCanceledException)
         {
             try { process.Kill(true); } catch { }
-            throw new TimeoutException("DNS configuration timed out. Check the adapter settings before trying again.");
+            throw new TimeoutException("Đã hết thời gian chờ cấu hình DNS. Hãy kiểm tra cài đặt card mạng trước khi thử lại.");
         }
         var output = await outputTask;
         var error = await errorTask;
         if (process.ExitCode != 0)
-            throw new InvalidOperationException("Windows could not finish DNS configuration. Previous DNS settings were backed up and rollback was attempted.\r\n" + error + output);
+            throw new InvalidOperationException("Windows không thể hoàn tất cấu hình DNS. Thiết lập DNS trước đó đã được sao lưu và hệ thống đã thử khôi phục.\r\n" + error + output);
 
         Log("Google DNS configured on connected physical adapters. Previous DNS settings backed up to " + backupPath);
         return "ĐÃ CẤU HÌNH DNS GOOGLE\r\n\r\n" + output +
@@ -1332,8 +1332,8 @@ try {{
         var report = new StringBuilder($"WINDOWS REPAIR REPORT • {DateTime.Now:yyyy-MM-dd HH:mm:ss}\r\n");
         var commands = new[]
         {
-            (Exe: "dism.exe", Args: "/Online /Cleanup-Image /RestoreHealth", Stage: "Step 1/2: DISM is checking and repairing the Windows image. This may take 10–30 minutes or longer."),
-            (Exe: "sfc.exe", Args: "/scannow", Stage: "Step 2/2: SFC is checking protected Windows system files.")
+            (Exe: "dism.exe", Args: "/Online /Cleanup-Image /RestoreHealth", Stage: "Bước 1/2: DISM đang kiểm tra và sửa ảnh hệ thống Windows. Có thể mất từ 10–30 phút hoặc lâu hơn."),
+            (Exe: "sfc.exe", Args: "/scannow", Stage: "Bước 2/2: SFC đang kiểm tra các tệp hệ thống Windows được bảo vệ.")
         };
 
         foreach (var command in commands)
@@ -1381,7 +1381,7 @@ try {{
                 report.AppendLine($"NOTICE: {command.Exe} returned exit code {process.ExitCode}. Review the output above.");
         }
 
-        Log("DISM and SFC repair sequence completed.");
+        Log("Đã hoàn tất quy trình DISM và SFC.");
         progress?.Report("100|Đã hoàn tất sửa chữa Windows.");
         return report.ToString() + "\r\nKết quả được hiển thị trong ứng dụng; không tạo tệp báo cáo.";
     }

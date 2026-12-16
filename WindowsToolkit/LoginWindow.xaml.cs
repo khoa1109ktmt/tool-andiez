@@ -13,6 +13,7 @@ public partial class LoginWindow : Window
     {
         InitializeComponent();
         _auth = auth;
+        ContentRendered += (_, _) => App.WriteLog("LoginWindow content rendered successfully", null);
         Loaded += (_, _) =>
         {
             if (!_auth.IsConfigured)

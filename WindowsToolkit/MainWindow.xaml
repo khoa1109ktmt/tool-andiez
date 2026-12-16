@@ -227,12 +227,12 @@
                 <Border Width="5" Height="42" CornerRadius="3" Background="#6F8EAD" Margin="0,0,13,0"/>
                 <StackPanel>
                     <TextBlock Text="Windows Toolkit" FontSize="29" FontWeight="Bold" Foreground="#E5E7EB"/>
-                    <TextBlock Text="PC MAINTENANCE  •  DIAGNOSTICS  •  OPTIMIZATION" Foreground="#9CA3AF" FontSize="10" Margin="1,4,0,0"/>
+                    <TextBlock Text="BẢO TRÌ MÁY TÍNH  •  CHẨN ĐOÁN  •  TỐI ƯU" Foreground="#9CA3AF" FontSize="10" Margin="1,4,0,0"/>
                 </StackPanel>
             </StackPanel>
             <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <TextBlock Text="Design by Andiez" Foreground="#F59E0B" FontSize="12" HorizontalAlignment="Right" FontWeight="SemiBold"/>
-                <TextBlock x:Name="AdminLabel" Text="Signed in" Foreground="#9CA3AF" FontSize="10" HorizontalAlignment="Right" Margin="0,4,0,0"/>
+                <TextBlock x:Name="AdminLabel" Text="Đã đăng nhập" Foreground="#9CA3AF" FontSize="10" HorizontalAlignment="Right" Margin="0,4,0,0"/>
                 <Button x:Name="LogoutButton" Content="Đăng xuất" Click="Logout_Click" Padding="10,5" Margin="0,5,0,0" HorizontalAlignment="Right" FontSize="10"/>
             </StackPanel>
         </Grid>
@@ -241,10 +241,10 @@
         <Border x:Name="MiniMetricsPanel" Grid.Row="1" Visibility="Collapsed" Background="{StaticResource PanelGradient}" BorderBrush="#334155" BorderThickness="1" CornerRadius="14" Padding="10" Margin="0,0,0,14">
             <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-                <local:CircularGauge x:Name="MiniRamGauge" Label="RAM" ValueText="--%" DetailText="Memory" GaugeSize="88" StrokeThickness="7" Accent="#45D6C5" HorizontalAlignment="Center"/>
-                <local:CircularGauge x:Name="MiniCpuGauge" Grid.Column="1" Label="CPU" ValueText="--%" DetailText="Processor" GaugeSize="88" StrokeThickness="7" Accent="#A78BFA" HorizontalAlignment="Center"/>
+                <local:CircularGauge x:Name="MiniRamGauge" Label="RAM" ValueText="--%" DetailText="Bộ nhớ" GaugeSize="88" StrokeThickness="7" Accent="#45D6C5" HorizontalAlignment="Center"/>
+                <local:CircularGauge x:Name="MiniCpuGauge" Grid.Column="1" Label="CPU" ValueText="--%" DetailText="Bộ xử lý" GaugeSize="88" StrokeThickness="7" Accent="#A78BFA" HorizontalAlignment="Center"/>
                 <local:CircularGauge x:Name="MiniGpuGauge" Grid.Column="2" Label="GPU" ValueText="--%" DetailText="NVIDIA" GaugeSize="88" StrokeThickness="7" Accent="#6F8EAD" HorizontalAlignment="Center"/>
-                <local:CircularGauge x:Name="MiniSsdGauge" Grid.Column="3" Label="SSD" ValueText="N/A" DetailText="Reading disk..." GaugeSize="88" StrokeThickness="7" Accent="#F59E0B" HorizontalAlignment="Center"/>
+                <local:CircularGauge x:Name="MiniSsdGauge" Grid.Column="3" Label="SSD" ValueText="N/A" DetailText="Đang đọc ổ đĩa..." GaugeSize="88" StrokeThickness="7" Accent="#F59E0B" HorizontalAlignment="Center"/>
             </Grid>
         </Border>
 
@@ -295,8 +295,8 @@
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
                     <StackPanel Grid.Row="0" Margin="0,0,0,10">
-                        <TextBlock x:Name="PageTitle" Text="Dashboard" FontSize="22" FontWeight="Bold" Foreground="#E5E7EB"/>
-                        <TextBlock x:Name="PageDescription" Text="Monitor memory and review the busiest processes." Foreground="#9CA3AF" Margin="0,4,0,0" FontSize="11"/>
+                        <TextBlock x:Name="PageTitle" Text="Tổng quan" FontSize="22" FontWeight="Bold" Foreground="#E5E7EB"/>
+                        <TextBlock x:Name="PageDescription" Text="Theo dõi bộ nhớ và kiểm tra các tiến trình đang sử dụng nhiều tài nguyên." Foreground="#9CA3AF" Margin="0,4,0,0" FontSize="11"/>
                         <Border Height="2" Width="48" Background="#6F8EAD" HorizontalAlignment="Left" CornerRadius="1" Margin="0,9,0,0"/>
                     </StackPanel>
                     <Border Grid.Row="1" Background="{StaticResource PanelSoftGradient}" CornerRadius="8" Padding="10" Margin="0,0,0,8">
@@ -335,10 +335,10 @@
                             <Border x:Name="DashboardMeters" Background="#202938" BorderBrush="#334155" BorderThickness="1" CornerRadius="14" Padding="14" Margin="0,0,0,12">
                                 <Grid HorizontalAlignment="Stretch">
                                     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-                                    <Button Style="{StaticResource GaugeActionButton}" ToolTip="Run safe RAM optimization" Click="RamGauge_Click"><local:CircularGauge x:Name="MainRamGauge" Label="RAM" ValueText="--%" DetailText="Click to optimize memory" GaugeSize="190" StrokeThickness="13" Accent="#45D6C5" HorizontalAlignment="Center"/></Button>
-                                    <Button Grid.Column="1" Style="{StaticResource GaugeActionButton}" ToolTip="Run CPU safe check" Click="CpuGauge_Click"><local:CircularGauge x:Name="MainCpuGauge" Label="CPU" ValueText="--%" DetailText="Click to inspect CPU" GaugeSize="190" StrokeThickness="13" Accent="#A78BFA" HorizontalAlignment="Center"/></Button>
-                                    <Button Grid.Column="2" Style="{StaticResource GaugeActionButton}" ToolTip="Run GPU diagnostics" Click="GpuGauge_Click"><local:CircularGauge x:Name="MainGpuGauge" Label="GPU" ValueText="--%" DetailText="Click to inspect GPU" GaugeSize="190" StrokeThickness="13" Accent="#6F8EAD" HorizontalAlignment="Center"/></Button>
-                                    <Button Grid.Column="3" Style="{StaticResource GaugeActionButton}" ToolTip="Check SSD health and optimize drives" Click="SsdGauge_Click"><local:CircularGauge x:Name="MainSsdGauge" Label="SSD HEALTH" ValueText="N/A" DetailText="Click to check health" GaugeSize="170" StrokeThickness="12" Accent="#F59E0B" HorizontalAlignment="Center"/></Button>
+                                    <Button Style="{StaticResource GaugeActionButton}" ToolTip="Tối ưu RAM an toàn" Click="RamGauge_Click"><local:CircularGauge x:Name="MainRamGauge" Label="RAM" ValueText="--%" DetailText="Nhấn để tối ưu bộ nhớ" GaugeSize="190" StrokeThickness="13" Accent="#45D6C5" HorizontalAlignment="Center"/></Button>
+                                    <Button Grid.Column="1" Style="{StaticResource GaugeActionButton}" ToolTip="Kiểm tra CPU an toàn" Click="CpuGauge_Click"><local:CircularGauge x:Name="MainCpuGauge" Label="CPU" ValueText="--%" DetailText="Nhấn để kiểm tra CPU" GaugeSize="190" StrokeThickness="13" Accent="#A78BFA" HorizontalAlignment="Center"/></Button>
+                                    <Button Grid.Column="2" Style="{StaticResource GaugeActionButton}" ToolTip="Chẩn đoán GPU" Click="GpuGauge_Click"><local:CircularGauge x:Name="MainGpuGauge" Label="GPU" ValueText="--%" DetailText="Nhấn để kiểm tra GPU" GaugeSize="190" StrokeThickness="13" Accent="#6F8EAD" HorizontalAlignment="Center"/></Button>
+                                    <Button Grid.Column="3" Style="{StaticResource GaugeActionButton}" ToolTip="Kiểm tra sức khỏe SSD và tối ưu ổ đĩa" Click="SsdGauge_Click"><local:CircularGauge x:Name="MainSsdGauge" Label="SSD HEALTH" ValueText="N/A" DetailText="Nhấn để kiểm tra sức khỏe" GaugeSize="170" StrokeThickness="12" Accent="#F59E0B" HorizontalAlignment="Center"/></Button>
                                 </Grid>
                             </Border>
                             <Border x:Name="ProgressPanel" Visibility="Collapsed" Background="#202938" BorderBrush="#334155" BorderThickness="1" CornerRadius="9" Padding="11" Margin="0,0,0,10">
@@ -352,7 +352,7 @@
                             </Border>
                             <Border x:Name="CrackUninstallPanel" Visibility="Collapsed" Background="#26364B" BorderBrush="#6F8EAD" BorderThickness="1" CornerRadius="9" Padding="12" Margin="0,0,0,10">
                                 <StackPanel>
-                                    <TextBlock Text="CRACK KEY REMOVAL" Foreground="#67D5F2" FontSize="13" FontWeight="Bold"/>
+                                    <TextBlock Text="GỠ KEY BẤT THƯỜNG" Foreground="#67D5F2" FontSize="13" FontWeight="Bold"/>
                                     <TextBlock Text="Chỉ hiển thị sản phẩm có key đáng ngờ đủ điều kiện xem xét. Mỗi key đều được hiển thị thông tin và yêu cầu xác nhận riêng trước khi gỡ." Foreground="#CBD5E1" FontSize="11" TextWrapping="Wrap" Margin="0,5,0,9"/>
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                         <Button x:Name="UninstallCrackKeysButton" Tag="WINDOWS" Content="GỠ KEY WINDOWS" Click="UninstallCrackKeys_Click" MinWidth="150" Margin="0,0,8,0" Background="#3A2630" BorderBrush="#A85A68" Foreground="#FFE4E6"/>
@@ -362,7 +362,7 @@
                             </Border>
                             <DataGrid x:Name="ProcessGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" Visibility="Visible" Height="300" Margin="0,4,0,10">
                                 <DataGrid.Columns>
-                                    <DataGridTextColumn Header="PROCESS" Binding="{Binding Name}" Width="*"/>
+                                    <DataGridTextColumn Header="TIẾN TRÌNH" Binding="{Binding Name}" Width="*"/>
                                     <DataGridTextColumn Header="PID" Binding="{Binding Id}" Width="75"/>
                                     <DataGridTextColumn Header="RAM (MB)" Binding="{Binding RamMb}" Width="100"/>
                                 </DataGrid.Columns>

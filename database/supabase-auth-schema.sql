@@ -35,6 +35,16 @@ create trigger on_auth_user_created_toolkit
 after insert on auth.users
 for each row execute procedure public.handle_new_toolkit_user();
 
+-- Backfill accounts that were registered before this trigger was installed.
+insert into public.profiles (id, email, display_name)
+select
+    id,
+    coalesce(email, ''),
+    coalesce(raw_user_meta_data ->> 'display_name', '')
+from auth.users
+on conflict (id) do update
+set email = excluded.email;
+
 create or replace function public.is_toolkit_admin()
 returns boolean
 language sql

@@ -78,29 +78,100 @@ public sealed class UpdateService
     public void LaunchInstaller(string downloadedFile)
     {
         var currentExe = Environment.ProcessPath ?? throw new InvalidOperationException("Cannot determine the running EXE path.");
-        var script = Path.Combine(Path.GetDirectoryName(currentExe)!, "WindowsToolkit-update.ps1");
-        var current = currentExe.Replace("'", "''");
-        var downloaded = downloadedFile.Replace("'", "''");
-        var scriptText = $@"
+        if (!File.Exists(currentExe)) throw new FileNotFoundException("The currently running Windows Toolkit executable was not found.", currentExe);
+        if (!File.Exists(downloadedFile)) throw new FileNotFoundException("The verified update file was not found.", downloadedFile);
+
+        // Keep the helper outside the application folder so it can still run when the
+        // application folder is protected by Windows permissions.
+        var updateFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WindowsToolkit", "Updates");
+        Directory.CreateDirectory(updateFolder);
+        var script = Path.Combine(updateFolder, "WindowsToolkit-update.ps1");
+        var log = Path.Combine(updateFolder, "update.log");
+
+        var scriptText = @"
+param(
+    [Parameter(Mandatory=$true)][string]$CurrentPath,
+    [Parameter(Mandatory=$true)][string]$NewPath,
+    [Parameter(Mandatory=$true)][int]$ProcessId,
+    [Parameter(Mandatory=$true)][string]$LogPath
+)
 $ErrorActionPreference = 'Stop'
-Start-Sleep -Seconds 2
-$currentPath = '{current}'
-$newPath = '{downloaded}'
-$backupPath = $currentPath + '.backup'
-try {{
-    Copy-Item -LiteralPath $currentPath -Destination $backupPath -Force
-    Copy-Item -LiteralPath $newPath -Destination $currentPath -Force
-    Start-Process -FilePath $currentPath
-    Remove-Item -LiteralPath $newPath -Force -ErrorAction SilentlyContinue
-}} catch {{
-    if (Test-Path -LiteralPath $backupPath) {{ Copy-Item -LiteralPath $backupPath -Destination $currentPath -Force }}
-    Start-Process -FilePath $currentPath
-    throw
-}}
+function Write-UpdateLog([string]$Message) {
+    Add-Content -LiteralPath $LogPath -Value ('[' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + '] ' + $Message)
+}
+$backupPath = $CurrentPath + '.backup'
+$tempPath = $CurrentPath + '.update.tmp'
+try {
+    Write-UpdateLog 'Updater started. Waiting for Windows Toolkit to exit.'
+    try { Wait-Process -Id $ProcessId -Timeout 120 -ErrorAction Stop } catch {
+        if (Get-Process -Id $ProcessId -ErrorAction SilentlyContinue) { throw 'Timed out waiting for the application to close.' }
+    }
+    if (-not (Test-Path -LiteralPath $NewPath -PathType Leaf)) { throw 'Downloaded update file is missing.' }
+    if (-not (Test-Path -LiteralPath $CurrentPath -PathType Leaf)) { throw 'Current application file is missing.' }
+
+    Copy-Item -LiteralPath $CurrentPath -Destination $backupPath -Force
+    $replaced = $false
+    for ($attempt = 1; $attempt -le 30; $attempt++) {
+        try {
+            Copy-Item -LiteralPath $NewPath -Destination $tempPath -Force
+            Move-Item -LiteralPath $tempPath -Destination $CurrentPath -Force
+            $replaced = $true
+            break
+        } catch {
+            Write-UpdateLog ('Replace attempt ' + $attempt + ' failed: ' + $_.Exception.Message)
+            Remove-Item -LiteralPath $tempPath -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 1
+        }
+    }
+    if (-not $replaced) { throw 'Could not replace the application after 30 attempts. The previous version will be restored.' }
+
+    $newProcess = Start-Process -FilePath $CurrentPath -PassThru
+    Start-Sleep -Seconds 3
+    if ($newProcess.HasExited) { throw ('Updated application exited immediately with code ' + $newProcess.ExitCode) }
+
+    Write-UpdateLog ('Update succeeded. New process ID: ' + $newProcess.Id)
+    Remove-Item -LiteralPath $NewPath -Force -ErrorAction SilentlyContinue
+    # Keep the backup until a later successful update; it is a recovery copy.
+} catch {
+    Write-UpdateLog ('UPDATE FAILED: ' + $_.Exception.Message)
+    Remove-Item -LiteralPath $tempPath -Force -ErrorAction SilentlyContinue
+    if (Test-Path -LiteralPath $backupPath) {
+        try {
+            Copy-Item -LiteralPath $backupPath -Destination $CurrentPath -Force
+            Write-UpdateLog 'Previous executable restored.'
+        } catch {
+            Write-UpdateLog ('CRITICAL: could not restore backup: ' + $_.Exception.Message)
+        }
+    }
+    if (Test-Path -LiteralPath $CurrentPath) {
+        try { Start-Process -FilePath $CurrentPath; Write-UpdateLog 'Restarted previous application.' }
+        catch { Write-UpdateLog ('Could not restart application: ' + $_.Exception.Message) }
+    }
+}
 ";
         File.WriteAllText(script, scriptText);
-        var psi = new ProcessStartInfo("powershell.exe", $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{script}\"")
-        { UseShellExecute = false, CreateNoWindow = true };
-        _ = Process.Start(psi) ?? throw new InvalidOperationException("Could not start the update helper.");
+
+        var psi = new ProcessStartInfo("powershell.exe")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            WindowStyle = ProcessWindowStyle.Hidden
+        };
+        psi.ArgumentList.Add("-NoProfile");
+        psi.ArgumentList.Add("-NonInteractive");
+        psi.ArgumentList.Add("-ExecutionPolicy");
+        psi.ArgumentList.Add("Bypass");
+        psi.ArgumentList.Add("-File");
+        psi.ArgumentList.Add(script);
+        psi.ArgumentList.Add("-CurrentPath");
+        psi.ArgumentList.Add(currentExe);
+        psi.ArgumentList.Add("-NewPath");
+        psi.ArgumentList.Add(downloadedFile);
+        psi.ArgumentList.Add("-ProcessId");
+        psi.ArgumentList.Add(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        psi.ArgumentList.Add("-LogPath");
+        psi.ArgumentList.Add(log);
+
+        _ = Process.Start(psi) ?? throw new InvalidOperationException("Could not start the update helper. The current application will remain open.");
     }
 }

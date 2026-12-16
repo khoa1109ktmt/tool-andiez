@@ -1034,7 +1034,7 @@ public sealed class ToolkitService
     public async Task<string> NetworkTestAsync()
     {
         const string target = "google.com";
-        var b = new StringBuilder($"NETWORK TEST • {DateTime.Now:yyyy-MM-dd HH:mm:ss}\\r\\nTarget: {target}\\r\\n\\r\\n");
+        var b = new StringBuilder($"NETWORK TEST • {DateTime.Now:yyyy-MM-dd HH:mm:ss}\r\nTarget: {target}\r\n\r\n");
         try
         {
             var addresses = await System.Net.Dns.GetHostAddressesAsync(target);
@@ -1056,7 +1056,7 @@ public sealed class ToolkitService
         var file = Path.Combine(DataDir, $"Network_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
         await File.WriteAllTextAsync(file, b.ToString());
         Log("Google.com network ping completed.");
-        b.AppendLine("\\r\\nReport: " + file);
+        b.AppendLine("\r\nReport: " + file);
         return b.ToString();
     }
 
@@ -1126,14 +1126,14 @@ $results
         var output = outputTask.GetAwaiter().GetResult();
         var error = errorTask.GetAwaiter().GetResult();
         if (process.ExitCode != 0)
-            throw new InvalidOperationException("Windows could not finish DNS configuration.\\r\\n" + error + output);
+            throw new InvalidOperationException("Windows could not finish DNS configuration.\r\n" + error + output);
 
         Log("Google DNS configured on connected physical adapters. Previous DNS settings backed up to " + backupPath);
-        return "GOOGLE DNS CONFIGURATION COMPLETED\\r\\n\\r\\n" + output +
-               "\\r\\nIPv4: 8.8.8.8 / 8.8.4.4\\r\\nIPv6: 2001:4860:4860::8888 / 2001:4860:4860::8844 (when IPv6 is enabled)" +
-               "\\r\\nDNS cache flushed. Restart Steam and test the connection." +
-               "\\r\\n\\r\\nPrevious DNS settings backup: " + backupPath +
-               "\\r\\n\\r\\nNote: DNS changes may help DNS-resolution problems, but cannot guarantee a fix for every ISP routing or Steam server issue.";
+        return "GOOGLE DNS CONFIGURATION COMPLETED\r\n\r\n" + output +
+               "\r\nIPv4: 8.8.8.8 / 8.8.4.4\r\nIPv6: 2001:4860:4860::8888 / 2001:4860:4860::8844 (when IPv6 is enabled)" +
+               "\r\nDNS cache flushed. Restart Steam and test the connection." +
+               "\r\n\r\nPrevious DNS settings backup: " + backupPath +
+               "\r\n\r\nNote: DNS changes may help DNS-resolution problems, but cannot guarantee a fix for every ISP routing or Steam server issue.";
     }
 
     public async Task<string> RunSystemRepairAsync(IProgress<string>? progress = null)

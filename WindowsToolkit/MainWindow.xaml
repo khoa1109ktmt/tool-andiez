@@ -63,7 +63,7 @@
             </Style.Triggers>
         </Style>
         <Style x:Key="NavButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Background" Value="{StaticResource ButtonGradient}"/>
+            <Setter Property="Background" Value="#26364B"/>
             <Setter Property="Foreground" Value="#E5E7EB"/>
             <Setter Property="BorderBrush" Value="#26364B"/>
             <Setter Property="BorderThickness" Value="1"/>
@@ -78,15 +78,47 @@
                         <Border x:Name="NavBorder" Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="7" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
+                            <Grid ClipToBounds="True">
+                                <Border x:Name="NavHoverOverlay" Background="#426F8EAD" CornerRadius="6" Opacity="0"/>
+                                <Border x:Name="NavAccentLine" Width="3" HorizontalAlignment="Left"
+                                        Background="#67D5F2" CornerRadius="2" Opacity="0"/>
+                                <ContentPresenter VerticalAlignment="Center"
+                                                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
+                            </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="NavBorder" Property="Background" Value="#293B55"/>
-                                <Setter TargetName="NavBorder" Property="BorderBrush" Value="#6F8EAD"/>
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="NavHoverOverlay"
+                                                             Storyboard.TargetProperty="Opacity" To="1"
+                                                             Duration="0:0:0.16">
+                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetName="NavAccentLine"
+                                                             Storyboard.TargetProperty="Opacity" To="1"
+                                                             Duration="0:0:0.13"/>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="NavHoverOverlay"
+                                                             Storyboard.TargetProperty="Opacity" To="0"
+                                                             Duration="0:0:0.20">
+                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseInOut"/></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetName="NavAccentLine"
+                                                             Storyboard.TargetProperty="Opacity" To="0"
+                                                             Duration="0:0:0.15"/>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="NavBorder" Property="Background" Value="#3A2B1B"/>
+                                <Setter TargetName="NavBorder" Property="Opacity" Value="0.82"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="NavBorder" Property="Opacity" Value="0.4"/>

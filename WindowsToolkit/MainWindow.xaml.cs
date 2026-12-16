@@ -428,9 +428,16 @@ public partial class MainWindow : Window
     }
     private void Network_Click(object s, RoutedEventArgs e)
     {
-        SetPage("Network Diagnostics", "Check DNS resolution, ping and HTTPS connectivity to Steam Store.", "ICMP ping can be blocked even when HTTPS works. This tool does not change your DNS or network adapter settings.");
-        AddAction("Run Steam connectivity test", async () => ShowOutput(await _tools.NetworkTestAsync()));
-        AddAction("Open Network settings", () => Process.Start(new ProcessStartInfo("ms-settings:network-status") { UseShellExecute = true }));
+        SetPage("Network Diagnostics", "Kiểm tra kết nối bằng cách phân giải DNS và ping google.com.", "Gợi ý cho một số mạng FPT/VNPT gặp lỗi Steam: có thể thử DNS Google. Thao tác cấu hình sẽ hỏi xác nhận, yêu cầu chạy ứng dụng bằng quyền Administrator và lưu cấu hình DNS cũ để đối chiếu. DNS không đảm bảo khắc phục mọi lỗi tuyến mạng hoặc máy chủ Steam.");
+        AddAction("Ping Google.com", async () => ShowOutput(await _tools.NetworkTestAsync()));
+        AddAction("Open Network Settings", () => Process.Start(new ProcessStartInfo("ms-settings:network-status") { UseShellExecute = true }));
+        AddAction("Cấu hình DNS để vào Steam", () =>
+        {
+            if (!Confirm("Cấu hình DNS Google cho tất cả card mạng vật lý đang kết nối?\\r\\n\\r\\nIPv4: 8.8.8.8 / 8.8.4.4\\r\\nIPv6: 2001:4860:4860::8888 / 2001:4860:4860::8844\\r\\n\\r\\nWindows Toolkit sẽ lưu DNS hiện tại trước khi thay đổi. Cần quyền Administrator."))
+                return;
+            try { ShowOutput(_tools.ConfigureGoogleDns()); }
+            catch (Exception ex) { ShowOutput("DNS CONFIGURATION FAILED\\r\\n" + ex.Message); }
+        });
     }
     private void Repair_Click(object s, RoutedEventArgs e)
     {

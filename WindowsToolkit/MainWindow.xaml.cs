@@ -29,6 +29,7 @@ public partial class MainWindow : Window
     {
         _auth = auth;
         InitializeComponent();
+        VersionText.Text = $"Version {Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.1.0"}";
         CreateDesktopShortcutIfMissing();
         AdminLabel.Text = profile.Email + " • " + profile.Role.ToUpperInvariant();
         try

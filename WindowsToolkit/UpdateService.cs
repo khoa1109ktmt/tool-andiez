@@ -102,10 +102,13 @@ function Write-UpdateLog([string]$Message) {
 $backupPath = $CurrentPath + '.backup'
 $tempPath = $CurrentPath + '.update.tmp'
 try {
-    Write-UpdateLog 'Updater started. Waiting for Windows Toolkit to exit.'
-    try { Wait-Process -Id $ProcessId -Timeout 120 -ErrorAction Stop } catch {
-        if (Get-Process -Id $ProcessId -ErrorAction SilentlyContinue) { throw 'Timed out waiting for the application to close.' }
+    Write-UpdateLog ('Updater started. Waiting for process ' + $ProcessId + ' to exit.')
+    $waitUntil = (Get-Date).AddSeconds(120)
+    while ((Get-Process -Id $ProcessId -ErrorAction SilentlyContinue) -and (Get-Date) -lt $waitUntil) {
+        Start-Sleep -Milliseconds 500
     }
+    if (Get-Process -Id $ProcessId -ErrorAction SilentlyContinue) { throw 'Timed out waiting for the application to close.' }
+    Write-UpdateLog 'Application process exited; continuing with replacement.'
     if (-not (Test-Path -LiteralPath $NewPath -PathType Leaf)) { throw 'Downloaded update file is missing.' }
     if (-not (Test-Path -LiteralPath $CurrentPath -PathType Leaf)) { throw 'Current application file is missing.' }
 
@@ -114,8 +117,13 @@ try {
     for ($attempt = 1; $attempt -le 30; $attempt++) {
         try {
             Copy-Item -LiteralPath $NewPath -Destination $tempPath -Force
-            Move-Item -LiteralPath $tempPath -Destination $CurrentPath -Force
-            $replaced = $true
+            try {
+                [System.IO.File]::Replace($tempPath, $CurrentPath, $null, $true)
+            } catch {
+                Write-UpdateLog ('Atomic replace unavailable; trying move replacement: ' + $_.Exception.Message)
+                Move-Item -LiteralPath $tempPath -Destination $CurrentPath -Force
+            }
+            $replaced = Test-Path -LiteralPath $CurrentPath -PathType Leaf
             break
         } catch {
             Write-UpdateLog ('Replace attempt ' + $attempt + ' failed: ' + $_.Exception.Message)
@@ -125,9 +133,12 @@ try {
     }
     if (-not $replaced) { throw 'Could not replace the application after 30 attempts. The previous version will be restored.' }
 
-    $newProcess = Start-Process -FilePath $CurrentPath -PassThru
-    Start-Sleep -Seconds 3
-    if ($newProcess.HasExited) { throw ('Updated application exited immediately with code ' + $newProcess.ExitCode) }
+    $workingDirectory = Split-Path -Parent $CurrentPath
+    Write-UpdateLog ('Starting updated application from ' + $CurrentPath)
+    $newProcess = Start-Process -FilePath $CurrentPath -WorkingDirectory $workingDirectory -PassThru -ErrorAction Stop
+    Start-Sleep -Seconds 8
+    $newProcess.Refresh()
+    if ($newProcess.HasExited) { throw ('Updated application exited during startup with code ' + $newProcess.ExitCode) }
 
     Write-UpdateLog ('Update succeeded. New process ID: ' + $newProcess.Id)
     Remove-Item -LiteralPath $NewPath -Force -ErrorAction SilentlyContinue
@@ -172,6 +183,7 @@ try {
         psi.ArgumentList.Add("-LogPath");
         psi.ArgumentList.Add(log);
 
-        _ = Process.Start(psi) ?? throw new InvalidOperationException("Could not start the update helper. The current application will remain open.");
+        var helper = Process.Start(psi) ?? throw new InvalidOperationException("Could not start the update helper. The current application will remain open.");
+        helper.Dispose();
     }
 }

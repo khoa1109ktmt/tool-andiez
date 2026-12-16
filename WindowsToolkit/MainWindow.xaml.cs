@@ -52,17 +52,6 @@ public partial class MainWindow : Window
     {
         LogoutButton.IsEnabled = false;
         await _auth.SignOutAsync();
-        Hide();
-        var login = new LoginWindow(_auth);
-        Application.Current.MainWindow = login;
-        if (login.ShowDialog() == true && _auth.CurrentProfile is not null)
-        {
-            var next = new MainWindow(_auth, _auth.CurrentProfile);
-            Application.Current.MainWindow = next;
-            next.Show();
-            Close();
-            return;
-        }
         Application.Current.Shutdown();
     }
 

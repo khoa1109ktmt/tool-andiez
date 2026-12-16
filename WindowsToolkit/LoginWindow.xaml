@@ -1,0 +1,75 @@
+<Window x:Class="WindowsToolkit.LoginWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Windows Toolkit • Account" Height="650" Width="480"
+        MinHeight="620" MinWidth="440" ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen"
+        Background="#111827" Foreground="#E5E7EB" FontFamily="Segoe UI">
+    <Window.Resources>
+        <Style TargetType="TextBox">
+            <Setter Property="Background" Value="#172238"/>
+            <Setter Property="Foreground" Value="#F8FAFC"/>
+            <Setter Property="BorderBrush" Value="#40516A"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="13,11"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Margin" Value="0,5,0,13"/>
+        </Style>
+        <Style TargetType="PasswordBox">
+            <Setter Property="Background" Value="#172238"/>
+            <Setter Property="Foreground" Value="#F8FAFC"/>
+            <Setter Property="BorderBrush" Value="#40516A"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="13,11"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Margin" Value="0,5,0,13"/>
+        </Style>
+        <Style TargetType="Button">
+            <Setter Property="Background" Value="#26364B"/>
+            <Setter Property="Foreground" Value="#E5E7EB"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="13,11"/>
+            <Setter Property="Margin" Value="0,5,0,5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+    </Window.Resources>
+    <Grid>
+        <Border Width="390" Padding="28" Background="#202938" BorderBrush="#334155"
+                BorderThickness="1" CornerRadius="18" HorizontalAlignment="Center"
+                VerticalAlignment="Center">
+            <StackPanel>
+                <TextBlock Text="WINDOWS TOOLKIT" Foreground="#F59E0B" FontSize="11"
+                           FontWeight="Bold" HorizontalAlignment="Center"/>
+                <TextBlock Text="Welcome back" x:Name="HeadingText" FontSize="27"
+                           FontWeight="Bold" HorizontalAlignment="Center" Margin="0,7,0,4"/>
+                <TextBlock Text="Đăng nhập để tiếp tục sử dụng Windows Toolkit"
+                           Foreground="#9CA3AF" FontSize="11" TextWrapping="Wrap"
+                           TextAlignment="Center" Margin="0,0,0,22"/>
+                <StackPanel x:Name="DisplayNamePanel" Visibility="Collapsed">
+                    <TextBlock Text="Tên hiển thị" Foreground="#CBD5E1" FontSize="11"/>
+                    <TextBox x:Name="DisplayNameInput" MaxLength="60"/>
+                </StackPanel>
+                <TextBlock Text="Email" Foreground="#CBD5E1" FontSize="11"/>
+                <TextBox x:Name="EmailInput" MaxLength="254"/>
+                <TextBlock Text="Mật khẩu" Foreground="#CBD5E1" FontSize="11"/>
+                <PasswordBox x:Name="PasswordInput" MaxLength="128"/>
+                <StackPanel x:Name="ConfirmPasswordPanel" Visibility="Collapsed">
+                    <TextBlock Text="Xác nhận mật khẩu" Foreground="#CBD5E1" FontSize="11"/>
+                    <PasswordBox x:Name="ConfirmPasswordInput" MaxLength="128"/>
+                </StackPanel>
+                <TextBlock x:Name="StatusText" Foreground="#FBBF24" FontSize="11"
+                           TextWrapping="Wrap" Margin="0,0,0,8"/>
+                <Button x:Name="SubmitButton" Content="ĐĂNG NHẬP" Background="#F59E0B"
+                        Foreground="#172033" Click="Submit_Click" Height="43"/>
+                <Button x:Name="ForgotButton" Content="Quên mật khẩu?" Background="Transparent"
+                        Foreground="#93C5FD" Click="Forgot_Click"/>
+                <Button x:Name="ModeButton" Content="Chưa có tài khoản? Đăng ký"
+                        Background="Transparent" Foreground="#CBD5E1" Click="Mode_Click"/>
+                <TextBlock Text="Kết nối Internet bắt buộc • Phiên đăng nhập được mã hóa trên thiết bị"
+                           Foreground="#64748B" FontSize="10" TextAlignment="Center"
+                           TextWrapping="Wrap" Margin="0,15,0,0"/>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

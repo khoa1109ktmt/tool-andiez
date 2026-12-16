@@ -15,5 +15,6 @@
     <EmbeddedResource Include="smartctl.exe" Condition="Exists('smartctl.exe')">
       <LogicalName>WindowsToolkit.smartctl.exe</LogicalName>
     </EmbeddedResource>
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
   </ItemGroup>
 </Project>

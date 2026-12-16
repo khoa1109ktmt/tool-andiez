@@ -871,7 +871,9 @@ public partial class MainWindow : Window
 
             var progress = new Progress<string>(message =>
             {
-                ProgressLabel.Text = message;
+                // The dedicated ProgressPercent control is the only place that displays the numeric percentage.
+                // Keep the status line descriptive so the same percentage is not shown twice.
+                ProgressLabel.Text = "Đang tải bản cập nhật...";
                 StatusText.Text = "Đang tải và xác minh bản cập nhật...";
                 var match = Regex.Match(message, @"(\d{1,3})\s*%");
                 if (match.Success && int.TryParse(match.Groups[1].Value, out var percent))

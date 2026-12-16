@@ -492,7 +492,7 @@ public partial class MainWindow : Window
                     $"• {candidate.ProductName} | {candidate.LicenseDescription} | {candidate.LicenseStatus} | *****-{candidate.LastFive}"));
 
             var indicatorsFound = !review.EvidenceSummary.StartsWith(
-                "Không phát hiện process/service/task", StringComparison.OrdinalIgnoreCase);
+                "Không tìm thấy tiến trình/dịch vụ/tác vụ", StringComparison.OrdinalIgnoreCase);
 
             if (_pendingCrackCandidates.Count > 0)
             {
@@ -503,7 +503,7 @@ public partial class MainWindow : Window
                     Environment.NewLine + "Đây là ứng viên cần xác minh, không phải kết luận pháp lý. Mỗi key cần xác nhận riêng trước khi gỡ.";
 
                 MessageBox.Show(
-                    "CẢNH BÁO LICENSE\r\nĐã phát hiện key Windows/Office có trạng thái không hợp lệ kèm dấu hiệu công cụ kích hoạt.\r\n\r\n" +
+                    "CẢNH BÁO LICENSE\r\nĐã phát hiện key Windows/Office có trạng thái bất thường hoặc kênh KMS/Volume cần xác minh. KMS/Volume không tự động đồng nghĩa với crack.\r\n\r\n" +
                     details + "\r\n\r\nNút gỡ riêng cho Windows hoặc Office đã xuất hiện ở góc dưới bên phải khu vực License. Chưa có key nào bị gỡ.",
                     "Windows Toolkit • License warning",
                     MessageBoxButton.OK,

@@ -170,9 +170,11 @@
                             <Button Style="{StaticResource NavButton}" Content="🛠   Windows Repair" Click="Repair_Click"/>
                             <Button Style="{StaticResource NavButton}" Content="↺   Restore Center" Click="Restore_Click"/>
                             <Button Style="{StaticResource NavButton}" Content="◉   CPU Safe Check" Click="CpuFix_Click"/>
-                            <Button Style="{StaticResource NavButton}" Content="⬇   Update Center" Click="Update_Click"/>
                             <Button Style="{StaticResource NavButton}" Content="▤   Disk Health &amp; Optimize" Click="Disk_Click"/>
                             <Button Style="{StaticResource NavButton}" Content="🔐   License &amp; Security Check" Click="License_Click"/>
+                            <Button Style="{StaticResource NavButton}" Content="🧩   Driver Scanner" Click="Drivers_Click"/>
+                            <Separator Background="#34465F" Margin="4,8,4,8"/>
+                            <Button Style="{StaticResource NavButton}" Content="⬇   Update Center" Click="Update_Click"/>
                         </StackPanel>
                     </ScrollViewer>
                     <Border Grid.Row="2" Background="#1B2B43" CornerRadius="9" Padding="10" Margin="2,12,2,1">

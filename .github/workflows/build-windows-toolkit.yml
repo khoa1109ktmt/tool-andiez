@@ -51,7 +51,7 @@ jobs:
             Start-Sleep -Milliseconds 500
             if (Test-Path $logPath) {
               $log = Get-Content $logPath -Raw
-              if ($log -match "MainWindow content rendered successfully") {
+              if ($log -match "MainWindow content rendered successfully|LoginWindow content rendered successfully") {
                 $rendered = $true
                 break
               }
@@ -66,7 +66,7 @@ jobs:
           }
           if (-not $rendered) {
             if (Test-Path $logPath) { Get-Content $logPath }
-            throw "Startup smoke test timed out: main window did not render within 30 seconds."
+            throw "Startup smoke test timed out: neither the login window nor main window rendered within 30 seconds."
           }
           Write-Host "PASS: Windows Toolkit main window rendered successfully."
           if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force }

@@ -209,12 +209,12 @@ public sealed class ToolkitService
         }
         return $"Đã dọn bộ nhớ đệm đồ họa.\r\nSố tệp đã xóa: {deletedFiles}\r\nDung lượng giải phóng ước tính: {deletedBytes / 1048576d:0.0} MB\r\nTệp đang được Windows hoặc trình điều khiển sử dụng sẽ được bỏ qua. Cache sẽ tự được tạo lại khi cần.";
     }
-    private static void RequireAdmin() { if (!IsAdmin()) throw new InvalidOperationException("Run Windows Toolkit as Administrator to perform this operation."); }
+    private static void RequireAdmin() { if (!IsAdmin()) throw new InvalidOperationException("Hãy đóng ứng dụng và mở Windows Toolkit bằng quyền Quản trị viên để thực hiện thao tác này."); }
     private static string Run(string file, string args, int timeout = 120000)
     {
         using var p = new Process { StartInfo = new ProcessStartInfo(file, args) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true } };
         p.Start(); var stdout = p.StandardOutput.ReadToEnd(); var stderr = p.StandardError.ReadToEnd();
-        if (!p.WaitForExit(timeout)) { p.Kill(true); throw new TimeoutException($"{file} timed out."); }
+        if (!p.WaitForExit(timeout)) { p.Kill(true); throw new TimeoutException($"Lệnh {file} đã quá thời gian chờ."); }
         var result = stdout + (string.IsNullOrWhiteSpace(stderr) ? "" : Environment.NewLine + stderr);
         Log($"{file} {args} (exit {p.ExitCode})");
         return result + (p.ExitCode == 0 ? "" : $"{Environment.NewLine}Exit code: {p.ExitCode}");
@@ -293,26 +293,26 @@ public sealed class ToolkitService
         {
             using var process = Process.GetProcessById(processId);
             if (process.Id == Environment.ProcessId || ProtectedProcessNames.Contains(process.ProcessName))
-                return $"Skipped protected process PID {processId}.";
+                return $"Đã bỏ qua tiến trình hệ thống được bảo vệ (PID {processId}).";
             if (process.MainWindowHandle == IntPtr.Zero)
-                return $"Skipped {process.ProcessName} (its main window is no longer available).";
+                return $"Đã bỏ qua {process.ProcessName} vì cửa sổ chính không còn tồn tại.";
             var name = process.ProcessName;
             if (!process.CloseMainWindow())
-                return $"Could not send a normal close request to {name} (PID {processId}); it was left running.";
+                return $"Không gửi được yêu cầu đóng bình thường tới {name} (PID {processId}); tiến trình vẫn được giữ nguyên.";
             if (process.WaitForExit(4000))
             {
                 Log($"User-approved app closed gracefully: {name} (PID {processId}).");
-                return $"Closed: {name} (PID {processId}).";
+                return $"Đã đóng ứng dụng: {name} (PID {processId}).";
             }
-            return $"Close request sent to {name} (PID {processId}), but it is still running. It was NOT force-terminated; check for a save prompt.";
+            return $"Đã gửi yêu cầu đóng {name} (PID {processId}) nhưng ứng dụng vẫn đang chạy. Không buộc tắt tiến trình; hãy kiểm tra xem ứng dụng có hộp thoại lưu dữ liệu hay không.";
         }
-        catch (ArgumentException) { return $"Process PID {processId} has already exited."; }
-        catch (Exception ex) { return $"Could not close PID {processId}: {ex.Message}"; }
+        catch (ArgumentException) { return $"Tiến trình PID {processId} đã tự kết thúc."; }
+        catch (Exception ex) { return $"Không thể đóng tiến trình PID {processId}: {ex.Message}"; }
     }
 
     public string GetCpuReport()
     {
-        var b = new StringBuilder($"CPU / PROCESS REPORT • {DateTime.Now}\r\nWindows: {GetWindowsName()}\r\n\r\n");
+        var b = new StringBuilder($"BÁO CÁO CPU VÀ TIẾN TRÌNH • {DateTime.Now}\r\nWindows: {GetWindowsName()}\r\n\r\n");
         foreach (var p in GetTopProcesses()) b.AppendLine($"{p.Name,-35} PID {p.Id,7}  RAM {p.RamMb,8:0.0} MB");
         return b.ToString();
     }
@@ -326,12 +326,12 @@ public sealed class ToolkitService
     private static bool IsRunning(string name) => Run("sc.exe", $"query \"{name}\"").Contains("RUNNING", StringComparison.OrdinalIgnoreCase);
     public string GetServiceReport()
     {
-        var b = new StringBuilder("SELECTED OPTIONAL SERVICES (READ ONLY)\r\n");
+        var b = new StringBuilder("DANH SÁCH DỊCH VỤ TÙY CHỌN (CHỈ ĐỌC)\r\n");
         foreach (var n in OptionalServices)
         {
-            var start = ReadStartValue(n); b.AppendLine($"{n}: " + (start is null ? "Not installed" : $"Startup registry value = {start}; " + (IsRunning(n) ? "Running" : "Not running")));
+            var start = ReadStartValue(n); b.AppendLine($"{n}: " + (start is null ? "Chưa cài đặt" : $"Giá trị khởi động = {start}; " + (IsRunning(n) ? "Đang chạy" : "Không chạy")));
         }
-        b.AppendLine("\r\nProtected: Spooler, Windows Update, Defender, Audio, DHCP, DNS, RPC, Pagefile, NVIDIA and Xbox services.");
+        b.AppendLine("\r\nĐược bảo vệ: Print Spooler, Windows Update, Defender, âm thanh, DHCP, DNS, RPC, bộ nhớ ảo, NVIDIA và Xbox.");
         return b.ToString();
     }
     private void SaveBaseline()
@@ -376,8 +376,8 @@ public sealed class ToolkitService
     }
     public string ScanCleanup()
     {
-        var b = new StringBuilder("CLEANUP TARGETS (sizes are approximate)\r\n");
-        foreach (var p in GetCachePaths()) { if (!Directory.Exists(p)) { b.AppendLine($"Skip (not found): {p}"); continue; } long size = 0; try { size = Directory.EnumerateFiles(p, "*", SearchOption.AllDirectories).Sum(f => { try { return new FileInfo(f).Length; } catch { return 0L; } }); } catch { } b.AppendLine($"{p} — {size / 1048576d:0.0} MB"); }
+        var b = new StringBuilder("CÁC VỊ TRÍ CÓ THỂ DỌN (dung lượng ước tính)\r\n");
+        foreach (var p in GetCachePaths()) { if (!Directory.Exists(p)) { b.AppendLine($"Bỏ qua (không tìm thấy): {p}"); continue; } long size = 0; try { size = Directory.EnumerateFiles(p, "*", SearchOption.AllDirectories).Sum(f => { try { return new FileInfo(f).Length; } catch { return 0L; } }); } catch { } b.AppendLine($"{p} — {size / 1048576d:0.0} MB"); }
         return b.ToString();
     }
     private IEnumerable<string> GetCachePaths()
@@ -388,22 +388,22 @@ public sealed class ToolkitService
     }
     public string CleanCaches()
     {
-        var b = new StringBuilder("CLEANUP RESULTS\r\n"); long deleted = 0;
+        var b = new StringBuilder("KẾT QUẢ DỌN DẸP\r\n"); long deleted = 0;
         foreach (var path in GetCachePaths())
         {
             if (!Directory.Exists(path)) continue;
             try { foreach (var f in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories)) try { var len = new FileInfo(f).Length; File.Delete(f); deleted += len; } catch { } 
                 foreach (var d in Directory.EnumerateDirectories(path).OrderByDescending(x => x.Length)) try { Directory.Delete(d, true); } catch { }
-                b.AppendLine("Processed: " + path);
-            } catch (Exception ex) { b.AppendLine($"Skipped {path}: {ex.Message}"); }
+                b.AppendLine("Đã xử lý: " + path);
+            } catch (Exception ex) { b.AppendLine($"Đã bỏ qua {path}: {ex.Message}"); }
         }
-        b.AppendLine($"Approximate bytes deleted: {deleted:N0}"); Log("Temporary and selected caches cleaned."); return b.ToString();
+        b.AppendLine($"Dung lượng đã giải phóng ước tính: {deleted:N0} byte"); Log("Temporary and selected caches cleaned."); return b.ToString();
     }
     public string SetGameMode()
     {
         BackupRegistry(@"HKCU\Software\Microsoft\GameBar", "GameBar");
         using var k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\GameBar"); k.SetValue("AllowAutoGameMode", 1, RegistryValueKind.DWord); k.SetValue("AutoGameModeEnabled", 1, RegistryValueKind.DWord);
-        Log("Game Mode preferences enabled."); return "Game Mode preferences enabled for the current user. Restart or sign out if Windows does not reflect the change.";
+        Log("Game Mode preferences enabled."); return "Đã bật tùy chọn Game Mode cho tài khoản Windows hiện tại. Hãy đăng xuất hoặc khởi động lại nếu Windows chưa cập nhật trạng thái.";
     }
     public string SetHags(bool enabled)
     {
@@ -411,14 +411,14 @@ public sealed class ToolkitService
         using var k = Registry.LocalMachine.CreateSubKey(keyPath);
         if (enabled) k.SetValue("HwSchMode", 2, RegistryValueKind.DWord); else k.DeleteValue("HwSchMode", false);
         Log(enabled ? "HAGS preference set to ON." : "HAGS override removed.");
-        return enabled ? "HAGS preference set to ON. Restart Windows and verify the Graphics settings page; driver support is required." : "HAGS override removed. Windows / driver default will be used after restart.";
+        return enabled ? "Đã bật tùy chọn HAGS. Hãy khởi động lại Windows và kiểm tra trong Cài đặt đồ họa; tính năng cần trình điều khiển hỗ trợ." : "Đã xóa thiết lập HAGS ghi đè. Sau khi khởi động lại, Windows và trình điều khiển sẽ tự chọn mặc định.";
     }
     public string EnableFastStartup()
     {
         RequireAdmin(); BackupRegistry(@"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Power", "SessionManagerPower");
         Run("powercfg.exe", "/hibernate on");
         using var k = Registry.LocalMachine.CreateSubKey(@"SYSTEM\CurrentControlSet\Control\Session Manager\Power"); k.SetValue("HiberbootEnabled", 1, RegistryValueKind.DWord);
-        Log("Hibernate and Fast Startup preference enabled."); return "Hibernation enabled and Fast Startup preference set. Restart Windows to apply.";
+        Log("Hibernate and Fast Startup preference enabled."); return "Đã bật chế độ ngủ đông và tùy chọn Fast Startup. Hãy khởi động lại Windows để áp dụng.";
     }
     private void BackupRegistry(string key, string label)
     {
@@ -1151,7 +1151,7 @@ public sealed class ToolkitService
             var drive = drives[index];
             var rangeStart = index * 100 / drives.Count;
             var rangeEnd = (index + 1) * 100 / drives.Count;
-            progress?.Report($"{rangeStart}|Preparing drive {drive}...");
+            progress?.Report($"{rangeStart}|Đang chuẩn bị ổ đĩa {drive}...");
             report.AppendLine($"\r\n===== {drive} =====");
 
             var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "defrag.exe"))
@@ -1179,7 +1179,7 @@ public sealed class ToolkitService
                     {
                         var bounded = Math.Clamp(pct, 0, 100);
                         var overall = rangeStart + (int)Math.Round((rangeEnd - rangeStart) * bounded / 100d);
-                        progress?.Report($"{overall}|Optimizing {drive}: {bounded}%");
+                        progress?.Report($"{overall}|Đang tối ưu ổ {drive}: {bounded}%");
                     }
                 }
             });
@@ -1192,14 +1192,14 @@ public sealed class ToolkitService
             await process.WaitForExitAsync();
             await Task.WhenAll(readOutput, readError);
             report.AppendLine(stdout.ToString());
-            if (stderr.Length > 0) report.AppendLine("ERROR OUTPUT:\r\n" + stderr);
-            report.AppendLine($"Exit code: {process.ExitCode}");
-            if (process.ExitCode != 0) report.AppendLine("Windows reported an issue for this volume. Review the output above.");
+            if (stderr.Length > 0) report.AppendLine("THÔNG TIN LỖI:\r\n" + stderr);
+            report.AppendLine($"Mã kết thúc: {process.ExitCode}");
+            if (process.ExitCode != 0) report.AppendLine("Windows báo có vấn đề với ổ đĩa này. Hãy xem nội dung phía trên.");
             Log($"Drive optimization completed for {drive}; exit code {process.ExitCode}.");
-            progress?.Report($"{rangeEnd}|Finished drive {drive}.");
+            progress?.Report($"{rangeEnd}|Đã hoàn tất ổ đĩa {drive}.");
         }
 
-        report.AppendLine("\r\nWindows Optimize Drives selected the operation appropriate to each media type (for example, retrim for SSDs and defragmentation for HDDs when appropriate).");
+        report.AppendLine("\r\nWindows đã tự chọn phương thức tối ưu phù hợp với từng loại ổ (ví dụ: Retrim cho SSD hoặc chống phân mảnh cho HDD khi cần).");
         report.AppendLine("\r\nKết quả tối ưu ổ đĩa đã được hiển thị trong ứng dụng; không tạo tệp báo cáo.");
         progress?.Report("100|Drive optimization completed.");
         return report.ToString();
@@ -1208,13 +1208,13 @@ public sealed class ToolkitService
     public async Task<string> NetworkTestAsync()
     {
         const string target = "google.com";
-        var b = new StringBuilder($"NETWORK TEST • {DateTime.Now:yyyy-MM-dd HH:mm:ss}\r\nTarget: {target}\r\n\r\n");
+        var b = new StringBuilder($"KIỂM TRA MẠNG • {DateTime.Now:yyyy-MM-dd HH:mm:ss}\r\nMáy chủ đích: {target}\r\n\r\n");
         try
         {
             var addresses = await System.Net.Dns.GetHostAddressesAsync(target);
             b.AppendLine("DNS: " + string.Join(", ", addresses.Select(a => a.ToString())));
         }
-        catch (Exception ex) { b.AppendLine("DNS resolution failed: " + ex.Message); }
+        catch (Exception ex) { b.AppendLine("Không phân giải được DNS: " + ex.Message); }
 
         try
         {
@@ -1222,10 +1222,10 @@ public sealed class ToolkitService
             var result = await ping.SendPingAsync(target, 5000);
             b.AppendLine($"PING: {result.Status}" + (result.Status == IPStatus.Success ? $" • {result.RoundtripTime} ms • TTL {result.Options?.Ttl}" : ""));
         }
-        catch (Exception ex) { b.AppendLine("PING failed: " + ex.Message); }
+        catch (Exception ex) { b.AppendLine("PING không thành công: " + ex.Message); }
 
         b.AppendLine();
-        b.AppendLine("Note: Some networks block ICMP ping. A failed ping alone does not prove that Steam or the internet is unavailable.");
+        b.AppendLine("Lưu ý: Một số mạng chặn ping ICMP. Ping thất bại không đồng nghĩa Steam hoặc Internet chắc chắn mất kết nối.");
         b.AppendLine("\r\nKết quả kiểm tra được hiển thị ngay trong ứng dụng; không tạo tệp báo cáo.");
         return b.ToString();
     }
@@ -1338,7 +1338,7 @@ try {{
 
         foreach (var command in commands)
         {
-            progress?.Report(command.Stage);
+            progress?.Report(command.Stage.Replace("Step 1/2: DISM is checking and repairing the Windows image. This may take 10–30 minutes or longer.", "Bước 1/2: DISM đang kiểm tra và sửa ảnh hệ thống Windows. Có thể mất từ 10–30 phút hoặc lâu hơn.").Replace("Step 2/2: SFC is checking protected Windows system files.", "Bước 2/2: SFC đang kiểm tra các tệp hệ thống Windows được bảo vệ."));
             report.AppendLine($"===== {command.Exe} {command.Args} =====");
             var executable = Path.Combine(Environment.SystemDirectory, command.Exe);
             var psi = new ProcessStartInfo(executable, command.Args)
@@ -1362,7 +1362,7 @@ try {{
                     if (match.Success && double.TryParse(match.Groups[1].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var pct))
                     {
                         var overall = (int)Math.Clamp(stageIndex * 50 + Math.Round(Math.Clamp(pct, 0, 100) / 2d), 0, 100);
-                        progress?.Report($"{overall}|{command.Exe} is running: {pct:0}%");
+                        progress?.Report($"{overall}|{command.Exe} đang chạy: {pct:0}%");
                     }
                 }
             });

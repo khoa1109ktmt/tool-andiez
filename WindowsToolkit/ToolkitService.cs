@@ -459,7 +459,7 @@ public sealed class ToolkitService
 
     public (bool HealthAvailable, double Health, string ValueText, string Detail, string Label) GetDashboardDiskSnapshot()
     {
-        var root = (Environment.GetEnvironmentVariable("SystemDrive") ?? "C:") + Path.DirectorySeparatorChar;
+        var root = Path.GetPathRoot(Environment.SystemDirectory) ?? Path.DirectorySeparatorChar.ToString();
         var drive = new DriveInfo(root);
         var freeGb = drive.AvailableFreeSpace / 1_000_000_000d;
         var totalGb = drive.TotalSize / 1_000_000_000d;
@@ -471,7 +471,7 @@ public sealed class ToolkitService
             var parts = raw.Split('|');
             var media = parts.Length > 0 ? parts[0].Trim() : "UNKNOWN";
             var label = media.Equals("SSD", StringComparison.OrdinalIgnoreCase) ? "SSD" : "DISK";
-            if (parts.Length >= 3 && double.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out var wear) && wear >= 0 && wear <= 100)
+            if (parts.Length >= 3 && double.TryParse(parts[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var wear) && wear >= 0 && wear <= 100)
             {
                 var health = 100d - wear;
                 return (true, health, $"{health:0}%", detail, label);

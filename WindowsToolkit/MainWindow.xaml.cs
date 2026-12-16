@@ -424,7 +424,7 @@ public partial class MainWindow : Window
     private string GetCpuIdentityText()
     {
         var name = _tools.GetCpuName();
-        var model = Regex.Match(name, @"i[3579]-\\d{4,5}[A-Z]{0,2}", RegexOptions.IgnoreCase).Value;
+        var model = Regex.Match(name, @"i[3579]-\d{4,5}[A-Z]{0,2}", RegexOptions.IgnoreCase).Value;
         if (string.IsNullOrWhiteSpace(model)) model = name.Length > 24 ? name[..24] : name;
         return $"{model} • {_tools.GetCpuSpeedText()}";
     }

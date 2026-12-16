@@ -23,6 +23,7 @@ public partial class MainWindow : Window
     private bool _metricsRefreshing;
     private List<ToolkitService.CrackLicenseKeyCandidate> _pendingCrackCandidates = new();
     private DateTime _lastDiskSnapshotAt = DateTime.MinValue;
+    private sealed record CpuProcessOption(string Label, int Id);
     private (bool HealthAvailable, double Health, string ValueText, string Detail, string Label) _cachedDiskSnapshot = (false, double.NaN, "N/A", "Reading disk...", "SSD");
 
     public MainWindow(AuthService auth, AuthService.AuthProfile profile)
@@ -44,8 +45,8 @@ public partial class MainWindow : Window
             ShowOutput("Dashboard initialization warning. Windows Toolkit is running in safe mode.\r\n" + ex.Message);
         }
         _metricsTimer.Tick += async (_, _) => await RefreshLiveMetricsAsync();
-        Loaded += async (_, _) => { await RefreshLiveMetricsAsync(); _metricsTimer.Start(); await CheckUpdatesQuietlyAsync(); };
-        ContentRendered += (_, _) => App.WriteLog("MainWindow content rendered successfully", null);
+        Loaded += async (_, _) => { await RefreshLiveMetricsAsync(); _metricsTimer.Start(); await CheckUpdatesQuietlyAsync(); ShowPendingUpdateNotice(); };
+        ContentRendered += (_, _) => { };
         Closed += (_, _) => _metricsTimer.Stop();
     }
 
@@ -138,17 +139,28 @@ public partial class MainWindow : Window
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
         });
 
-        DashboardMeters.Visibility = Visibility.Collapsed; MiniMetricsPanel.Visibility = Visibility.Visible;
+        DashboardMeters.Visibility = Visibility.Collapsed; MiniMetricsPanel.Visibility = Visibility.Visible; CpuControlsPanel.Visibility = Visibility.Collapsed;
         ActionPanel.Children.Clear(); ProgressPanel.Visibility = Visibility.Collapsed; CrackUninstallPanel.Visibility = Visibility.Collapsed; ProcessGrid.Visibility = grid ? Visibility.Visible : Visibility.Collapsed;
         OutputBox.Visibility = grid ? Visibility.Collapsed : Visibility.Visible; OutputBox.Clear();
     }
-    private void AddAction(string label, Action action, bool warning = false)
+    private void AddAction(string label, Action action, bool warning = false, bool compact = false)
     {
-        var b = new Button { Content = FormatMenuTitle(label), MinWidth = 175, Background = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#26364B")!, Foreground = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#F1F5F9")!, BorderBrush = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#3A506B")! };
-        b.Click += (_, _) => { try { action(); } catch (Exception ex) { ShowOutput("ERROR: " + ex.Message); } };
+        var b = new Button
+        {
+            Content = label,
+            MinWidth = compact ? 145 : 175,
+            MinHeight = compact ? 34 : 42,
+            Padding = compact ? new Thickness(9, 6, 9, 6) : new Thickness(14, 10, 14, 10),
+            Margin = compact ? new Thickness(0, 0, 7, 6) : new Thickness(0, 0, 7, 9),
+            FontSize = compact ? 11 : 13,
+            Background = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#26364B")!,
+            Foreground = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#F1F5F9")!,
+            BorderBrush = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#3A506B")!
+        };
+        b.Click += (_, _) => { try { action(); } catch (Exception ex) { ShowOutput("ĐÃ XẢY RA LỖI: " + ex.Message); } };
         ActionPanel.Children.Add(b);
     }
-    private void ShowOutput(string value) { OutputBox.Visibility = Visibility.Visible; ProcessGrid.Visibility = Visibility.Collapsed; OutputBox.Text = value; StatusText.Text = "Completed • " + DateTime.Now.ToString("HH:mm:ss"); }
+    private void ShowOutput(string value) { OutputBox.Visibility = Visibility.Visible; ProcessGrid.Visibility = Visibility.Collapsed; OutputBox.Text = value; StatusText.Text = "Hoàn tất • " + DateTime.Now.ToString("HH:mm:ss"); }
     private void AddAsyncAction(string label, Func<IProgress<string>, Task<string>> action, bool warning = false)
     {
         var b = new Button { Content = FormatMenuTitle(label), MinWidth = 210, Background = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#26364B")!, Foreground = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#F1F5F9")!, BorderBrush = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#3A506B")! };
@@ -159,9 +171,9 @@ public partial class MainWindow : Window
             {
                 OutputBox.Visibility = Visibility.Visible;
                 ProcessGrid.Visibility = Visibility.Collapsed;
-                OutputBox.Text = "Please wait...";
+                OutputBox.Text = "Đang xử lý, vui lòng chờ...";
                 ProgressPanel.Visibility = Visibility.Visible;
-                OperationProgress.Value = 0; ProgressPercent.Text = "0%"; ProgressLabel.Text = "Starting...";
+                OperationProgress.Value = 0; ProgressPercent.Text = "0%"; ProgressLabel.Text = "Đang chuẩn bị...";
                 var progress = new Progress<string>(message =>
                 {
                     var match = Regex.Match(message, @"^(\d{1,3})\|(.*)$");
@@ -180,7 +192,7 @@ public partial class MainWindow : Window
             }
             catch (Exception ex)
             {
-                ShowOutput("OPERATION FAILED\r\n" + ex.Message + "\r\n\r\nCheck that Windows Toolkit is running as Administrator. If the issue continues, send this error to support.");
+                ShowOutput("THAO TÁC KHÔNG THÀNH CÔNG\r\n" + ex.Message + "\r\n\r\nNếu thao tác cần quyền quản trị, hãy mở Windows Toolkit bằng Run as administrator rồi thử lại.");
             }
             finally { b.IsEnabled = true; }
         };
@@ -421,12 +433,12 @@ public partial class MainWindow : Window
     }
     private void Gaming_Click(object s, RoutedEventArgs e)
     {
-        SetPage("Gaming & Graphics", "Optional Windows Game Mode, Fast Startup and HAGS preferences.", "HAGS depends on Windows build, GPU and driver. It does not guarantee higher FPS. Backups are created before registry changes; restart may be required.");
-        AddAction("Enable Game Mode preference", () => { if (Confirm("Enable Windows Game Mode preferences for this user?")) ShowOutput(_tools.SetGameMode()); });
-        AddAction("Enable HAGS preference", () => { if (Confirm("Set HAGS preference to ON? Performance varies by driver and game.")) ShowOutput(_tools.SetHags(true)); });
-        AddAction("Reset HAGS to Windows default", () => { if (Confirm("Remove the HAGS override?")) ShowOutput(_tools.SetHags(false)); });
-        AddAction("Enable Hibernate / Fast Startup", () => { if (Confirm("Enable hibernation and request Fast Startup?")) ShowOutput(_tools.EnableFastStartup()); });
-        AddAction("Open Windows Graphics settings", () => Process.Start(new ProcessStartInfo("ms-settings:display-advancedgraphics") { UseShellExecute = true }));
+        SetPage("Gaming & Graphics", "Thiết lập Game Mode, HAGS, Fast Startup và dọn bộ nhớ đệm đồ họa.", "Một số thay đổi cần khởi động lại Windows. HAGS phụ thuộc phiên bản Windows, GPU và trình điều khiển; không đảm bảo tăng FPS.");
+        AddAction("Bật Game Mode", () => { if (Confirm("Bạn muốn bật Game Mode cho tài khoản Windows hiện tại?")) ShowOutput(_tools.SetGameMode()); }, compact: true);
+        AddAction("Bật HAGS", () => { if (Confirm("Bạn muốn bật HAGS? Hiệu năng tùy thuộc trình điều khiển và trò chơi.")) ShowOutput(_tools.SetHags(true)); }, compact: true);
+        AddAction("Khôi phục HAGS mặc định", () => { if (Confirm("Xóa thiết lập ghi đè HAGS và để Windows tự chọn?")) ShowOutput(_tools.SetHags(false)); }, compact: true);
+        AddAction("Bật Hibernate / Fast Startup", () => { if (Confirm("Bạn muốn bật chế độ ngủ đông và Fast Startup?")) ShowOutput(_tools.EnableFastStartup()); }, compact: true);
+        AddAction("Mở cài đặt đồ họa Windows", () => Process.Start(new ProcessStartInfo("ms-settings:display-advancedgraphics") { UseShellExecute = true }), compact: true);\n        AddAction("Dọn bộ nhớ đệm GPU", () => { if (Confirm("Xóa cache DirectX và NVIDIA? Các cache sẽ tự tạo lại khi cần; lần mở game đầu tiên có thể tải shader lâu hơn.")) ShowOutput(_tools.ClearGpuCache()); }, compact: true);
     }
     private void Network_Click(object s, RoutedEventArgs e)
     {
@@ -460,10 +472,67 @@ public partial class MainWindow : Window
     }
     private void CpuFix_Click(object s, RoutedEventArgs e)
     {
-        SetPage("CPU Safe Check", "Diagnostic-only CPU snapshot inspired by CPU_100_SafeFix.", "No processes or services are force-stopped. Use the report to identify the workload causing high CPU usage.");
-        AddAction("Create CPU / process report", () => ShowOutput(_tools.GetCpuReport()));
-        AddAction("Open Task Manager", () => Process.Start("taskmgr.exe"));
+        SetPage("CPU Safe Check", "Kiểm tra tải CPU, giảm công suất tối đa và giới hạn mức sử dụng của từng tiến trình.", "Giảm giới hạn CPU toàn hệ thống có thể làm máy mát hơn nhưng giảm hiệu năng. Giới hạn theo tiến trình dùng cơ chế Job Object của Windows; một số tiến trình có thể không hỗ trợ.");
+        CpuControlsPanel.Visibility = Visibility.Visible;
+        CpuProcessSelector.ItemsSource = _tools.GetTopProcesses()
+            .Where(p => p.Id != Environment.ProcessId)
+            .Select(p => new CpuProcessOption($"{p.Name} • PID {p.Id} • {p.RamMb:0} MB RAM", p.Id))
+            .ToList();
+        CpuProcessSelector.SelectedIndex = CpuProcessSelector.Items.Count > 0 ? 0 : -1;
+        AddAction("Xem báo cáo CPU và tiến trình", () => ShowOutput(_tools.GetCpuReport()));
+        AddAction("Mở Trình quản lý tác vụ", () => Process.Start("taskmgr.exe"));
     }
+    private void CpuPowerLimitSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (CpuPowerLimitValue is not null) CpuPowerLimitValue.Text = $"{(int)e.NewValue}%";
+    }
+
+    private void CpuProcessLimitSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (CpuProcessLimitValue is not null) CpuProcessLimitValue.Text = $"{(int)e.NewValue}%";
+    }
+
+    private void ApplyCpuPowerLimit_Click(object sender, RoutedEventArgs e)
+    {
+        var percent = (int)CpuPowerLimitSlider.Value;
+        if (!Confirm($"Áp dụng mức CPU tối đa {percent}% cho toàn bộ hệ thống?\r\n\r\nHiệu năng CPU sẽ giảm tương ứng trong một số tác vụ. Bạn có thể khôi phục chính xác thiết lập ban đầu bằng nút Khôi phục mức gốc."))
+            return;
+        try { ShowOutput(_tools.ApplyCpuPowerLimit(percent)); }
+        catch (Exception ex) { ShowOutput("KHÔNG THỂ THAY ĐỔI GIỚI HẠN CPU: " + ex.Message); }
+    }
+
+    private void RestoreCpuPowerLimit_Click(object sender, RoutedEventArgs e)
+    {
+        if (!Confirm("Khôi phục giới hạn CPU về đúng giá trị trước khi Windows Toolkit thay đổi?")) return;
+        try { ShowOutput(_tools.RestoreCpuPowerLimit()); }
+        catch (Exception ex) { ShowOutput("KHÔNG THỂ KHÔI PHỤC GIỚI HẠN CPU: " + ex.Message); }
+    }
+
+    private void ApplyCpuProcessLimit_Click(object sender, RoutedEventArgs e)
+    {
+        if (CpuProcessSelector.SelectedItem is not CpuProcessOption selected)
+        {
+            ShowOutput("Vui lòng chọn một tiến trình trước khi áp dụng giới hạn CPU.");
+            return;
+        }
+        var percent = (int)CpuProcessLimitSlider.Value;
+        if (!Confirm($"Giới hạn tiến trình PID {selected.Id} ở mức tối đa {percent}% CPU?\r\n\r\nỨng dụng có thể chạy chậm hơn. Windows có thể từ chối nếu tiến trình đã thuộc một nhóm kiểm soát khác."))
+            return;
+        try { ShowOutput(_tools.ApplyProcessCpuLimit(selected.Id, percent)); }
+        catch (Exception ex) { ShowOutput("KHÔNG THỂ GIỚI HẠN TIẾN TRÌNH: " + ex.Message); }
+    }
+
+    private void RestoreCpuProcessLimit_Click(object sender, RoutedEventArgs e)
+    {
+        if (CpuProcessSelector.SelectedItem is not CpuProcessOption selected)
+        {
+            ShowOutput("Vui lòng chọn tiến trình cần gỡ giới hạn.");
+            return;
+        }
+        try { ShowOutput(_tools.RestoreProcessCpuLimit(selected.Id)); }
+        catch (Exception ex) { ShowOutput("KHÔNG THỂ GỠ GIỚI HẠN CPU: " + ex.Message); }
+    }
+
     private void Disk_Click(object s, RoutedEventArgs e)
     {
         SetPage("Disk Health & Optimize", "Inspect disk health, capacity and safely optimize HDD / SSD volumes.", "Health information depends on the disk controller and driver. Windows may not expose full SMART data for every USB, RAID or virtual disk. Optimize uses Windows media-aware optimization: HDD defragmentation or SSD retrim as supported.");
@@ -730,43 +799,56 @@ public partial class MainWindow : Window
         }
     }
 
+    private void ShowPendingUpdateNotice()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Andiez\WindowsToolkit", writable: true);
+            var notice = key?.GetValue("LastUpdateNotice") as string;
+            if (string.IsNullOrWhiteSpace(notice)) return;
+            ShowOutput(notice);
+            key!.DeleteValue("LastUpdateNotice", false);
+        }
+        catch { }
+    }
+
     private async Task CheckUpdatesQuietlyAsync()
     {
         try
         {
             var result = await _updater.CheckAsync();
             if (result.IsAvailable)
-                StatusText.Text = $"Update available: {result.LatestVersion}";
+                StatusText.Text = $"Có bản cập nhật mới: {result.LatestVersion}";
         }
         catch { /* A temporary network/API failure must not prevent normal app use. */ }
     }
 
     private void Update_Click(object s, RoutedEventArgs e)
     {
-        SetPage("Update Center", "Check for new Windows Toolkit versions published on GitHub.", "Updates are downloaded from official GitHub Releases and verified with SHA-256 before installation.");
-        AddAsyncAction("Check for Updates", async progress =>
+        SetPage("Update Center", "Kiểm tra và cài đặt phiên bản Windows Toolkit mới từ GitHub.", "Tệp cập nhật được kiểm tra mã SHA-256 trước khi cài đặt. Bản sao lưu phiên bản hiện tại được giữ lại để khôi phục nếu cập nhật lỗi.");
+        AddAsyncAction("Kiểm tra cập nhật", async progress =>
         {
-            progress.Report("Checking GitHub Releases...");
+            progress.Report("10|Đang kiểm tra phiên bản mới trên GitHub...");
             var result = await _updater.CheckAsync();
             if (!result.IsAvailable)
-                return $"You are using the latest version.\r\nCurrent version: {result.CurrentVersion}";
-            ActionHint.Text = $"Version {result.LatestVersion} is available.";
-            return $"UPDATE AVAILABLE\r\nCurrent version: {result.CurrentVersion}\r\nLatest version: {result.LatestVersion}\r\n\r\nRelease notes:\r\n{result.ReleaseNotes}";
+                return $"Bạn đang sử dụng phiên bản mới nhất.\r\nPhiên bản hiện tại: {result.CurrentVersion}";
+            ActionHint.Text = $"Đã có phiên bản {result.LatestVersion}.";
+            return $"ĐÃ CÓ BẢN CẬP NHẬT\r\nPhiên bản hiện tại: {result.CurrentVersion}\r\nPhiên bản mới: {result.LatestVersion}\r\n\r\nGhi chú phát hành:\r\n{result.ReleaseNotes}";
         });
-        AddAsyncAction("Download and Install Update", async progress =>
+        AddAsyncAction("Tải và cài đặt cập nhật", async progress =>
         {
             var result = await _updater.CheckAsync();
-            if (!result.IsAvailable) return $"You already have the latest version ({result.CurrentVersion}).";
-            if (!Confirm($"Download Windows Toolkit {result.LatestVersion} and install it? The app will close and reopen after updating."))
-                return "Update cancelled.";
-            progress.Report("Downloading update from GitHub...");
+            if (!result.IsAvailable) return $"Bạn đang sử dụng phiên bản mới nhất ({result.CurrentVersion}).";
+            if (!Confirm($"Tải và cài đặt Windows Toolkit {result.LatestVersion}? Ứng dụng sẽ tự đóng và mở lại sau khi cập nhật."))
+                return "Đã hủy cập nhật.";
+            progress.Report("0|Đang tải bản cập nhật từ GitHub...");
             var downloaded = await _updater.DownloadAndVerifyAsync(result, progress);
-            progress.Report("Preparing installer...");
+            progress.Report("100|Đang chuẩn bị cài đặt phiên bản mới...");
             _updater.LaunchInstaller(downloaded);
             Application.Current.Shutdown();
-            return "The updater is starting.";
+            return "Trình cập nhật đang khởi chạy.";
         }, true);
     }
 
-    private static bool Confirm(string message) => MessageBox.Show(message, "Windows Toolkit confirmation", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+    private static bool Confirm(string message) => MessageBox.Show(message, "Windows Toolkit • Xác nhận thao tác", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
 }

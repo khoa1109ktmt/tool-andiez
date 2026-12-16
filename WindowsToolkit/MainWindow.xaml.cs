@@ -359,7 +359,10 @@ public partial class MainWindow : Window
         var cpu = _tools.GetCpuLoad();
         UpdateGauge(MiniCpuGauge, cpu, $"{cpu:0}%", "Processor");
         var cpuTemperature = ReadCpuTemperature();
-        UpdateGauge(MainCpuGauge, cpu, $"{cpu:0}%", FormatCpuTemperature(cpuTemperature));
+        UpdateGauge(MainCpuGauge, cpu, $"{cpu:0}%", GetCpuIdentityText());
+        MainCpuGauge.SecondaryText = $"Nhiệt độ: {FormatCpuTemperature(cpuTemperature)}";
+        MiniCpuGauge.SecondaryText = string.Empty;
+        MiniCpuGauge.DetailText = $"Temp {FormatCpuTemperature(cpuTemperature)}";
         UpdateGauge(MiniSsdGauge, _cachedDiskSnapshot.HealthAvailable ? _cachedDiskSnapshot.Health : double.NaN, _cachedDiskSnapshot.ValueText, _cachedDiskSnapshot.Detail);
         UpdateGauge(MainSsdGauge, _cachedDiskSnapshot.HealthAvailable ? _cachedDiskSnapshot.Health : double.NaN, _cachedDiskSnapshot.ValueText, _cachedDiskSnapshot.Detail);
         MiniSsdGauge.Label = MainSsdGauge.Label = _cachedDiskSnapshot.Label + " HEALTH";
@@ -392,7 +395,10 @@ public partial class MainWindow : Window
             UpdateGauge(MiniRamGauge, m.Percent, $"{m.Percent:0}%", $"{m.UsedGb:0.0}/{m.TotalGb:0.0} GB");
             UpdateGauge(MainRamGauge, m.Percent, $"{m.Percent:0}%", $"{m.UsedGb:0.0} / {m.TotalGb:0.0} GB used");
             UpdateGauge(MiniCpuGauge, snapshot.cpu, $"{snapshot.cpu:0}%", "Processor");
-            UpdateGauge(MainCpuGauge, snapshot.cpu, $"{snapshot.cpu:0}%", FormatCpuTemperature(snapshot.cpuTemperature));
+            UpdateGauge(MainCpuGauge, snapshot.cpu, $"{snapshot.cpu:0}%", GetCpuIdentityText());
+            MainCpuGauge.SecondaryText = $"Nhiệt độ: {FormatCpuTemperature(snapshot.cpuTemperature)}";
+            MiniCpuGauge.DetailText = $"Temp {FormatCpuTemperature(snapshot.cpuTemperature)}";
+            MiniCpuGauge.SecondaryText = string.Empty;
             var gpu = snapshot.gpu;
             _cachedDiskSnapshot = snapshot.disk;
             _lastDiskSnapshotAt = DateTime.UtcNow;
@@ -415,8 +421,16 @@ public partial class MainWindow : Window
         finally { _metricsRefreshing = false; }
     }
 
+    private string GetCpuIdentityText()
+    {
+        var name = _tools.GetCpuName();
+        var model = Regex.Match(name, @"i[3579]-\d{4,5}[A-Z]{0,2}", RegexOptions.IgnoreCase).Value;
+        if (string.IsNullOrWhiteSpace(model)) model = name.Length > 24 ? name[..24] : name;
+        return $"{model} • {_tools.GetCpuSpeedText()}";
+    }
+
     private static string FormatCpuTemperature(double temperature) =>
-        double.IsFinite(temperature) ? $"Temp {temperature:0} °C" : "Temp N/A";
+        double.IsFinite(temperature) ? $"{temperature:0} °C" : "N/A";
 
     private static double ReadCpuTemperature()
     {

@@ -459,16 +459,16 @@ public sealed class ToolkitService
 
     public string GetDiskHealthReport()
     {
-        var report = new StringBuilder($"DISK HEALTH MONITOR • {DateTime.Now:yyyy-MM-dd HH:mm:ss}\\r\\n");
+        var report = new StringBuilder($"DISK HEALTH MONITOR • {DateTime.Now:yyyy-MM-dd HH:mm:ss}\r\n");
         report.AppendLine("SMART / STORAGE RELIABILITY");
         report.AppendLine("A health percentage is shown only when Windows exposes a valid Wear value (percentage of endurance consumed). It is calculated as 100 - Wear.");
-        report.AppendLine("If the controller, driver or USB/RAID bridge does not expose this value, the percentage is marked unavailable; it is never guessed.\\r\\n");
+        report.AppendLine("If the controller, driver or USB/RAID bridge does not expose this value, the percentage is marked unavailable; it is never guessed.\r\n");
 
         var found = false;
         try
         {
             var raw = RunPowerShell("$ErrorActionPreference='Stop'; Get-PhysicalDisk | ForEach-Object { $d=$_; $r=$null; try { $r=$d | Get-StorageReliabilityCounter -ErrorAction Stop } catch {}; $wear=if($null -ne $r -and $null -ne $r.Wear -and [double]$r.Wear -ge 0 -and [double]$r.Wear -le 100){[math]::Round([double]$r.Wear,1)}else{$null}; $temp=if($null -ne $r){$r.Temperature}else{$null}; $hours=if($null -ne $r){$r.PowerOnHours}else{$null}; $readErr=if($null -ne $r){$r.ReadErrorsTotal}else{$null}; $writeErr=if($null -ne $r){$r.WriteErrorsTotal}else{$null}; $uncRead=if($null -ne $r){$r.ReadErrorsUncorrected}else{$null}; $uncWrite=if($null -ne $r){$r.WriteErrorsUncorrected}else{$null}; '{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}|{9}|{10}|{11}' -f $d.FriendlyName,$d.MediaType,$d.HealthStatus,($d.OperationalStatus -join ','),[math]::Round($d.Size/1GB,1),$wear,$temp,$hours,$readErr,$writeErr,$uncRead,$uncWrite }");
-            foreach (var line in raw.Split(new[] { "\\r\\n", "\\n" }, StringSplitOptions.RemoveEmptyEntries))
+            foreach (var line in raw.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries))
             {
                 var parts = line.Split('|');
                 if (parts.Length < 12) continue;
@@ -486,7 +486,7 @@ public sealed class ToolkitService
                 report.AppendLine($"TOTAL READ ERRORS: {(string.IsNullOrWhiteSpace(parts[8]) ? "Not reported" : parts[8])}");
                 report.AppendLine($"TOTAL WRITE ERRORS: {(string.IsNullOrWhiteSpace(parts[9]) ? "Not reported" : parts[9])}");
                 report.AppendLine($"UNCORRECTED READ ERRORS: {(string.IsNullOrWhiteSpace(parts[10]) ? "Not reported" : parts[10])}");
-                report.AppendLine($"UNCORRECTED WRITE ERRORS: {(string.IsNullOrWhiteSpace(parts[11]) ? "Not reported" : parts[11])}\\r\\n");
+                report.AppendLine($"UNCORRECTED WRITE ERRORS: {(string.IsNullOrWhiteSpace(parts[11]) ? "Not reported" : parts[11])}\r\n");
             }
         }
         catch (Exception ex)
@@ -505,7 +505,7 @@ public sealed class ToolkitService
             catch (Exception ex) { report.AppendLine("Fallback query failed: " + ex.Message); }
         }
 
-        report.AppendLine("\\r\\nVOLUME CAPACITY");
+        report.AppendLine("\r\nVOLUME CAPACITY");
         foreach (var drive in DriveInfo.GetDrives().Where(d => d.IsReady && d.DriveType == DriveType.Fixed))
         {
             try
@@ -517,12 +517,12 @@ public sealed class ToolkitService
             catch { }
         }
 
-        report.AppendLine("\\r\\nIMPORTANT: Wear is a device-reported endurance value and is not available on every HDD, SSD, NVMe, RAID or USB enclosure. Windows HealthStatus alone is not converted into a percentage. Back up important data promptly if Windows reports Warning/Unhealthy, or if SMART reports uncorrected errors.");
+        report.AppendLine("\r\nIMPORTANT: Wear is a device-reported endurance value and is not available on every HDD, SSD, NVMe, RAID or USB enclosure. Windows HealthStatus alone is not converted into a percentage. Back up important data promptly if Windows reports Warning/Unhealthy, or if SMART reports uncorrected errors.");
         EnsureData();
         var file = Path.Combine(DataDir, $"DiskHealth_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
         File.WriteAllText(file, report.ToString());
         Log("Detailed disk health and reliability report generated.");
-        report.AppendLine($"\\r\\nReport saved to: {file}");
+        report.AppendLine($"\r\nReport saved to: {file}");
         return report.ToString();
     }
 

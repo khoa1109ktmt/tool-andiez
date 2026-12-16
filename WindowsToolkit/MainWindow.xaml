@@ -221,7 +221,7 @@
                                     <DataGridTextColumn Header="RAM (MB)" Binding="{Binding RamMb}" Width="120"/>
                                 </DataGrid.Columns>
                             </DataGrid>
-                            <TextBox x:Name="OutputBox" Visibility="Collapsed" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="#172238" Foreground="#D6E2F0" BorderBrush="#2A3A54" BorderThickness="1" Padding="15" MinHeight="280" FontFamily="Consolas" FontSize="12"/>
+                            <TextBox x:Name="OutputBox" Visibility="Collapsed" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="#111C30" Foreground="#E2E8F0" BorderBrush="#263650" BorderThickness="1" Padding="18" MinHeight="300" FontFamily="Segoe UI" FontSize="13"/>
                         </StackPanel>
                     </ScrollViewer>
                     <Border Grid.Row="2" BorderBrush="#263650" BorderThickness="0,1,0,0" Padding="0,12,0,0" Margin="0,8,0,0">

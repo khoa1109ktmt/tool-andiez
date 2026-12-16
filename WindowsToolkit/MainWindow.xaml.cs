@@ -19,6 +19,7 @@ public partial class MainWindow : Window
     private readonly UpdateService _updater = new();
     private readonly DispatcherTimer _metricsTimer = new() { Interval = TimeSpan.FromSeconds(3) };
     private bool _metricsRefreshing;
+    private List<ToolkitService.CrackLicenseKeyCandidate> _pendingCrackCandidates = new();
     private DateTime _lastDiskSnapshotAt = DateTime.MinValue;
     private (bool HealthAvailable, double Health, string ValueText, string Detail, string Label) _cachedDiskSnapshot = (false, double.NaN, "N/A", "Reading disk...", "SSD");
     public MainWindow()
@@ -90,7 +91,7 @@ public partial class MainWindow : Window
     {
         PageTitle.Text = FormatMenuTitle(title); PageDescription.Text = description; ActionHint.Text = hint;
         DashboardMeters.Visibility = Visibility.Collapsed; MiniMetricsPanel.Visibility = Visibility.Visible;
-        ActionPanel.Children.Clear(); ProgressPanel.Visibility = Visibility.Collapsed; ProcessGrid.Visibility = grid ? Visibility.Visible : Visibility.Collapsed;
+        ActionPanel.Children.Clear(); ProgressPanel.Visibility = Visibility.Collapsed; CrackUninstallPanel.Visibility = Visibility.Collapsed; ProcessGrid.Visibility = grid ? Visibility.Visible : Visibility.Collapsed;
         OutputBox.Visibility = grid ? Visibility.Collapsed : Visibility.Visible; OutputBox.Clear();
     }
     private void AddAction(string label, Action action, bool warning = false)
@@ -139,17 +140,88 @@ public partial class MainWindow : Window
     }
     private void ShowDashboard()
     {
-        SetPage("Dashboard & RAM", "Live system overview • RAM, CPU and NVIDIA GPU telemetry.", "Live gauges refresh automatically. GPU temperature and VRAM are read from NVIDIA driver telemetry; unavailable values are shown explicitly, never estimated.");
-        DashboardMeters.Visibility = Visibility.Visible; MiniMetricsPanel.Visibility = Visibility.Collapsed;
-        AddAction("Refresh gauges", RefreshDashboard);
-        AddAction("Scan & Optimize RAM", OptimizeRam, true);
-        AddAction("Inspect optional services", () => ShowOutput(_tools.GetServiceReport()));
-        AddAction("Apply optional service profile", () =>
-        {
-            if (Confirm("Apply the optional service profile? This changes only the selected optional services, saves a baseline first, and does not touch Print Spooler or protected Windows/NVIDIA/Xbox services. Some features may stop working until restored."))
-                ShowOutput(_tools.ApplyServiceProfile());
-        }, true);
+        SetPage("Dashboard", "Live system overview • RAM, CPU, GPU and SSD health.", "Click one of the four gauges to run its dedicated check or maintenance task. RAM asks before closing apps; CPU/GPU are diagnostic checks; SSD uses Windows media-aware drive optimization.");
+        DashboardMeters.Visibility = Visibility.Visible;
+        MiniMetricsPanel.Visibility = Visibility.Collapsed;
+        ActionPanel.Children.Clear();
+        ProcessGrid.Visibility = Visibility.Collapsed;
         RefreshDashboard();
+    }
+
+    private void RamGauge_Click(object sender, RoutedEventArgs e)
+    {
+        ActionHint.Text = "RAM optimization: review eligible apps and confirm each app before it is closed.";
+        try { OptimizeRam(); }
+        catch (Exception ex) { ShowOutput("RAM OPTIMIZATION FAILED\r\n" + ex.Message); }
+    }
+
+    private void CpuGauge_Click(object sender, RoutedEventArgs e)
+    {
+        ActionHint.Text = "CPU safe check: collecting CPU and process diagnostics. No processes are force-stopped.";
+        try { ShowOutput(_tools.GetCpuReport()); }
+        catch (Exception ex) { ShowOutput("CPU CHECK FAILED\r\n" + ex.Message); }
+    }
+
+    private void GpuGauge_Click(object sender, RoutedEventArgs e)
+    {
+        ActionHint.Text = "GPU diagnostics: reading NVIDIA driver telemetry. No driver settings are changed.";
+        try
+        {
+            var gpu = ReadNvidiaTelemetry();
+            var report = new System.Text.StringBuilder("GPU DIAGNOSTICS • " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "\r\n");
+            if (gpu.Available)
+            {
+                report.AppendLine("Telemetry source: NVIDIA nvidia-smi");
+                report.AppendLine($"GPU load: {gpu.Usage:0}%");
+                report.AppendLine($"Temperature: {gpu.Temperature:0} °C");
+                report.AppendLine($"VRAM: {gpu.MemoryUsed:0} MB / {gpu.MemoryTotal:0} MB");
+                report.AppendLine("Result: NVIDIA telemetry is available.");
+            }
+            else
+            {
+                report.AppendLine("NVIDIA telemetry is unavailable.");
+                report.AppendLine("Check that an NVIDIA GPU and a compatible driver are installed.");
+                report.AppendLine("No GPU value has been estimated and no settings were changed.");
+            }
+            ShowOutput(report.ToString());
+            RefreshDashboard();
+        }
+        catch (Exception ex) { ShowOutput("GPU CHECK FAILED\r\n" + ex.Message); }
+    }
+
+    private async void SsdGauge_Click(object sender, RoutedEventArgs e)
+    {
+        if (!Confirm("Run Windows Optimize Drives on all ready fixed drives? Windows selects the suitable operation (such as SSD retrim). Keep the PC powered on and do not interrupt it."))
+            return;
+
+        ActionHint.Text = "SSD / disk maintenance is running. Windows chooses the operation appropriate to each drive.";
+        ProgressPanel.Visibility = Visibility.Visible;
+        OutputBox.Visibility = Visibility.Visible;
+        ProcessGrid.Visibility = Visibility.Collapsed;
+        OutputBox.Text = "Preparing drive optimization...";
+        OperationProgress.Value = 0;
+        ProgressPercent.Text = "0%";
+        ProgressLabel.Text = "Starting...";
+        try
+        {
+            var progress = new Progress<string>(message =>
+            {
+                var match = Regex.Match(message, @"^(\d{1,3})\|(.*)$");
+                if (match.Success && int.TryParse(match.Groups[1].Value, out var percent))
+                {
+                    percent = Math.Clamp(percent, 0, 100);
+                    OperationProgress.Value = percent;
+                    ProgressPercent.Text = $"{percent}%";
+                    ProgressLabel.Text = match.Groups[2].Value;
+                    StatusText.Text = $"{percent}% • {match.Groups[2].Value}";
+                }
+                else ProgressLabel.Text = message;
+            });
+            var result = await _tools.OptimizeDrivesAsync(progress);
+            ShowOutput(result);
+        }
+        catch (Exception ex) { ShowOutput("DRIVE OPTIMIZATION FAILED\r\n" + ex.Message); }
+        finally { RefreshDashboard(); }
     }
 
     private void OptimizeRam()
@@ -193,7 +265,7 @@ public partial class MainWindow : Window
         UpdateGauge(MainCpuGauge, cpu, $"{cpu:0}%", _tools.GetCpuName());
         UpdateGauge(MiniSsdGauge, _cachedDiskSnapshot.HealthAvailable ? _cachedDiskSnapshot.Health : double.NaN, _cachedDiskSnapshot.ValueText, _cachedDiskSnapshot.Detail);
         UpdateGauge(MainSsdGauge, _cachedDiskSnapshot.HealthAvailable ? _cachedDiskSnapshot.Health : double.NaN, _cachedDiskSnapshot.ValueText, _cachedDiskSnapshot.Detail);
-        MiniSsdGauge.Label = MainSsdGauge.Label = _cachedDiskSnapshot.Label;
+        MiniSsdGauge.Label = MainSsdGauge.Label = _cachedDiskSnapshot.Label + " HEALTH";
         ProcessGrid.Visibility = Visibility.Collapsed;
         StatusText.Text = "Snapshot updated • " + DateTime.Now.ToString("HH:mm:ss");
     }
@@ -229,7 +301,7 @@ public partial class MainWindow : Window
             var disk = snapshot.disk;
             UpdateGauge(MiniSsdGauge, disk.HealthAvailable ? disk.Health : double.NaN, disk.ValueText, disk.Detail);
             UpdateGauge(MainSsdGauge, disk.HealthAvailable ? disk.Health : double.NaN, disk.ValueText, disk.Detail);
-            MiniSsdGauge.Label = MainSsdGauge.Label = disk.Label;
+            MiniSsdGauge.Label = MainSsdGauge.Label = disk.Label + " HEALTH";
             var gpuText = gpu.Available ? $"{gpu.Usage:0}%" : "N/A";
             var gpuDetail = gpu.Available
                 ? $"{gpu.Temperature:0} °C • VRAM {gpu.MemoryUsed:0}/{gpu.MemoryTotal:0} MB"
@@ -382,36 +454,225 @@ public partial class MainWindow : Window
 
     private void License_Click(object s, RoutedEventArgs e)
     {
-        SetPage("License & Security Check", "Read-only inspection of Windows and Microsoft Office activation status, installed license metadata and common activation-tool indicators.", "This scan does not activate, deactivate, remove or modify licenses. It shows only partial product-key identifiers (last five characters), never full keys. KMS / volume licensing can be legitimate in workplaces; suspicious-tool indicators are not proof of piracy.");
+        SetPage("License & Security Check", "Read-only inspection of Windows and Microsoft Office activation status, installed license metadata and common activation-tool indicators.", "Scan Windows and Office first. If a removable suspicious key is found, the uninstall button appears below the progress bar. Legitimate OEM / Retail / MAK / organizational KMS licenses are protected.");
+        _pendingCrackCandidates.Clear();
+        CrackUninstallPanel.Visibility = Visibility.Collapsed;
+
         AddAsyncAction("Scan Windows & Office licenses", async progress =>
         {
             progress.Report("10|Checking Windows activation status...");
             var report = await Task.Run(() => _tools.GetLicenseSecurityReport(progress));
-            progress.Report("100|License and security scan completed.");
-
-            var warningItems = new List<string>();
-            if (Regex.IsMatch(report, @"Activation:\s*(Unlicensed|Non-genuine grace period|Notification state)", RegexOptions.IgnoreCase))
-                warningItems.Add("Windows: trạng thái kích hoạt không hợp lệ hoặc cần xác minh.");
-            if (Regex.IsMatch(report, @"LICENSE STATUS:.*(UNLICENSED|NOTIFICATIONS|NON-GENUINE|NON_GENUINE)", RegexOptions.IgnoreCase))
-                warningItems.Add("Microsoft Office: trạng thái bản quyền không hợp lệ hoặc cần xác minh.");
-            if (report.Contains("[REVIEW]", StringComparison.OrdinalIgnoreCase))
-                warningItems.Add("Phát hiện dấu vết công cụ kích hoạt không chính thống (cần kiểm tra thủ công).");
-
-            if (warningItems.Count > 0)
+            progress.Report("80|Checking crack indicators and matching invalid license keys...");
+            ToolkitService.CrackLicenseKeyReview review;
+            try
             {
-                var details = string.Join(Environment.NewLine, warningItems.Select(item => "• " + item));
+                review = await Task.Run(() => _tools.GetCrackKeyRemovalReview());
+            }
+            catch (Exception ex)
+            {
+                _pendingCrackCandidates.Clear();
+                UpdateCrackRemovalButtons();
+                report += Environment.NewLine + "CRACK KEY REVIEW: Không thể hoàn tất đối chiếu an toàn: " + ex.Message;
                 MessageBox.Show(
-                    "WARNING – Bạn đang sử dụng phần mềm Microsoft có dấu hiệu không bản quyền hoặc cần xác minh.\r\n\r\n" +
-                    details +
-                    "\r\n\r\nLưu ý: Đây là cảnh báo dựa trên dấu hiệu kiểm tra, không phải kết luận pháp lý. KMS/Volume License của tổ chức có thể hoàn toàn hợp lệ. Hãy xem báo cáo chi tiết trong Windows Toolkit.",
-                    "Windows Toolkit • License & Security Warning",
+                    "Không thể hoàn tất bước đối chiếu key Windows/Office.\r\n\r\n" + ex.Message +
+                    "\r\n\r\nWindows Toolkit chưa kết luận máy sạch và không thực hiện gỡ key. Hãy gửi báo cáo scan để kiểm tra lỗi.",
+                    "Windows Toolkit • License scan warning",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                progress.Report("100|License scan completed with a crack-review warning.");
+                return report;
+            }
+
+            _pendingCrackCandidates = review.Candidates.ToList();
+            UpdateCrackRemovalButtons();
+
+            var details = _pendingCrackCandidates.Count == 0
+                ? "Không có product key nào đủ điều kiện gỡ sau khi đối chiếu trạng thái."
+                : string.Join(Environment.NewLine, _pendingCrackCandidates.Select(candidate =>
+                    $"• {candidate.ProductName} | {candidate.LicenseDescription} | {candidate.LicenseStatus} | *****-{candidate.LastFive}"));
+
+            var indicatorsFound = !review.EvidenceSummary.StartsWith(
+                "Không tìm thấy tiến trình/dịch vụ/tác vụ", StringComparison.OrdinalIgnoreCase);
+
+            if (_pendingCrackCandidates.Count > 0)
+            {
+                report += Environment.NewLine + Environment.NewLine +
+                    "===== SUSPICIOUS KEY(S) AVAILABLE FOR REVIEW =====" + Environment.NewLine +
+                    details + Environment.NewLine +
+                    "Detection evidence:" + Environment.NewLine + review.EvidenceSummary +
+                    Environment.NewLine + "Đây là ứng viên cần xác minh, không phải kết luận pháp lý. Mỗi key cần xác nhận riêng trước khi gỡ.";
+
+                MessageBox.Show(
+                    "CẢNH BÁO LICENSE\r\nĐã phát hiện key Windows/Office có trạng thái bất thường hoặc kênh KMS/Volume cần xác minh. KMS/Volume không tự động đồng nghĩa với crack.\r\n\r\n" +
+                    details + "\r\n\r\nNút gỡ riêng cho Windows hoặc Office đã xuất hiện ở góc dưới bên phải khu vực License. Chưa có key nào bị gỡ.",
+                    "Windows Toolkit • License warning",
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);
             }
+            else if (indicatorsFound)
+            {
+                report += Environment.NewLine + Environment.NewLine +
+                    "===== ACTIVATION TOOL INDICATOR DETECTED =====" + Environment.NewLine +
+                    review.EvidenceSummary + Environment.NewLine +
+                    "Không có product key nào đủ điều kiện gỡ tự động. Không hiển thị nút gỡ để tránh xóa nhầm key hợp lệ.";
+
+                MessageBox.Show(
+                    "ĐÃ PHÁT HIỆN DẤU HIỆU CÔNG CỤ KÍCH HOẠT CẦN KIỂM TRA, nhưng chưa tìm thấy key Windows/Office có trạng thái đủ điều kiện gỡ.\r\n\r\n" +
+                    "Windows Toolkit không tự kết luận đây chắc chắn là crack và sẽ không gỡ key hợp lệ. Xem phần Detection evidence trong báo cáo.",
+                    "Windows Toolkit • Cần kiểm tra",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
+            else
+            {
+                report += Environment.NewLine + Environment.NewLine +
+                    "CRACK KEY REVIEW: Không phát hiện dấu hiệu công cụ kích hoạt đã biết và không tìm thấy key đủ điều kiện gỡ." + Environment.NewLine +
+                    "Kết quả này không thay thế kiểm tra thủ công nếu bạn nghi ngờ máy đã từng bị can thiệp.";
+                MessageBox.Show(
+                    "Quét Windows và Office đã hoàn tất. Không phát hiện dấu hiệu công cụ kích hoạt đã biết hoặc key đủ điều kiện gỡ.\r\n\r\nKhông có thay đổi nào được thực hiện.",
+                    "Windows Toolkit • Scan completed",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+
+            progress.Report("100|Windows and Office license scan completed.");
             return report;
         });
         AddAction("Open Windows Activation settings", () => Process.Start(new ProcessStartInfo("ms-settings:activation") { UseShellExecute = true }));
         AddAction("Open Office Account page", () => Process.Start(new ProcessStartInfo("https://account.microsoft.com/services") { UseShellExecute = true }));
+    }
+
+    private void UpdateCrackRemovalButtons()
+    {
+        var windowsCount = _pendingCrackCandidates.Count(candidate => candidate.IsWindows);
+        var officeCount = _pendingCrackCandidates.Count(candidate => !candidate.IsWindows);
+
+        UninstallCrackKeysButton.Visibility = windowsCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+        UninstallCrackKeysButton.Content = windowsCount > 0 ? $"GỠ KEY WINDOWS ({windowsCount})" : "GỠ KEY WINDOWS";
+        UninstallOfficeCrackKeyButton.Visibility = officeCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+        UninstallOfficeCrackKeyButton.Content = officeCount > 0 ? $"GỠ KEY OFFICE ({officeCount})" : "GỠ KEY OFFICE";
+        CrackUninstallPanel.Visibility = windowsCount + officeCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private async void UninstallCrackKeys_Click(object sender, RoutedEventArgs e)
+    {
+        if (!IsAdministrator())
+        {
+            MessageBox.Show("Hãy đóng ứng dụng và mở Windows Toolkit bằng Run as administrator trước khi gỡ key. Việc quét bản quyền vẫn có thể chạy ở chế độ thường.", "Windows Toolkit • Administrator required", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        if (_pendingCrackCandidates.Count == 0)
+        {
+            CrackUninstallPanel.Visibility = Visibility.Collapsed;
+            MessageBox.Show("Không có key nào từ lần quét gần nhất đủ điều kiện để gỡ. Hãy chạy Scan Windows & Office licenses trước.", "Windows Toolkit • No candidate", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var requestedProduct = (sender as Button)?.Tag?.ToString() ?? "ALL";
+        var candidatesToRemove = _pendingCrackCandidates
+            .Where(candidate => requestedProduct == "ALL" ||
+                (requestedProduct == "OFFICE" && !candidate.IsWindows) ||
+                (requestedProduct == "WINDOWS" && candidate.IsWindows))
+            .ToList();
+
+        if (candidatesToRemove.Count == 0)
+        {
+            MessageBox.Show("Không có key thuộc sản phẩm này từ lần quét gần nhất. Hãy quét lại License & Security Check.", "Windows Toolkit • No candidate", MessageBoxButton.OK, MessageBoxImage.Information);
+            UpdateCrackRemovalButtons();
+            return;
+        }
+
+        var clickedButton = sender as Button;
+        if (clickedButton is not null) clickedButton.IsEnabled = false;
+        var log = new List<string>
+        {
+            "UNINSTALL CRACK KEY • USER-REQUESTED REMOVAL • " + requestedProduct,
+            "Danh sách dưới đây được lấy từ lần quét bản quyền gần nhất.",
+            "Không có thao tác nào được thực hiện nếu người dùng không xác nhận từng key.",
+            ""
+        };
+        try
+        {
+            OutputBox.Visibility = Visibility.Visible;
+            ProcessGrid.Visibility = Visibility.Collapsed;
+            ProgressPanel.Visibility = Visibility.Visible;
+            OperationProgress.Value = 5;
+            ProgressPercent.Text = "5%";
+            ProgressLabel.Text = "Preparing confirmed key removal...";
+            var candidates = candidatesToRemove;
+
+            foreach (var candidate in candidates)
+            {
+                var details =
+                    $"Sản phẩm: {candidate.ProductName}\r\n" +
+                    $"Kênh / mô tả: {candidate.LicenseDescription}\r\n" +
+                    $"Trạng thái: {candidate.LicenseStatus}\r\n" +
+                    $"Key nhận diện: *****-{candidate.LastFive}\r\n" +
+                    $"Bằng chứng phát hiện: {candidate.Evidence}\r\n\r\n" +
+                    "LƯU Ý: Kênh KMS/Volume có thể là bản quyền hợp lệ của công ty/trường học; chỉ tiếp tục nếu bạn xác nhận key này không thuộc tổ chức của mình.\r\n" +
+                    "Windows Toolkit sẽ kiểm tra lại đúng key trước khi gỡ. Key Retail/OEM khác không bị tác động.\r\n\r\n" +
+                    "Bạn xác nhận gỡ key này chứ?";
+
+                var answer = MessageBox.Show(details, "XÁC NHẬN GỠ KEY • " + candidate.ProductName, MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                if (answer != MessageBoxResult.Yes)
+                {
+                    log.Add($"[SKIPPED] {candidate.ProductName} • *****-{candidate.LastFive}");
+                    continue;
+                }
+
+                try
+                {
+                    ProgressLabel.Text = "Revalidating and removing " + candidate.ProductName + "...";
+                    var result = await Task.Run(() => _tools.RemoveCrackLicenseKey(candidate));
+                    log.Add($"[REMOVAL COMMAND COMPLETED] {candidate.ProductName} • *****-{candidate.LastFive}");
+                    log.Add(result);
+                }
+                catch (Exception ex)
+                {
+                    log.Add($"[FAILED / NO CONFIRMED REMOVAL] {candidate.ProductName} • *****-{candidate.LastFive} • {ex.Message}");
+                }
+            }
+
+            OperationProgress.Value = 80;
+            ProgressPercent.Text = "80%";
+            ProgressLabel.Text = "Verifying Windows and Office license state...";
+            var verification = await Task.Run(() => _tools.GetCrackKeyRemovalReview());
+            _pendingCrackCandidates = verification.Candidates.ToList();
+
+            log.Add("");
+            log.Add("===== POST-REMOVAL VERIFICATION =====");
+            if (_pendingCrackCandidates.Count == 0)
+            {
+                log.Add("Không còn key nào thỏa điều kiện ứng viên gỡ trong lần kiểm tra sau xử lý.");
+            }
+            else
+            {
+                log.Add("Vẫn còn ứng viên cần xem xét:");
+                foreach (var remaining in _pendingCrackCandidates)
+                    log.Add($"• {remaining.ProductName} • *****-{remaining.LastFive} • {remaining.LicenseStatus}");
+            }
+            UpdateCrackRemovalButtons();
+
+            log.Add("");
+            log.Add("Lưu ý: thao tác này gỡ product key được xác nhận (Windows /upk hoặc Office /unpkey). Nó không tự xóa file, dịch vụ hay tác vụ có tên tương tự vì việc xóa nhầm thành phần hệ thống có thể làm hỏng Windows/Office. Các thành phần kích hoạt không phải product key cần quy trình nhận diện và xác nhận riêng.");
+            OutputBox.Text = string.Join(Environment.NewLine, log);
+            OperationProgress.Value = 100;
+            ProgressPercent.Text = "100%";
+            ProgressLabel.Text = "Removal attempt and verification completed";
+            StatusText.Text = "License cleanup verified • " + DateTime.Now.ToString("HH:mm:ss");
+            App.WriteLog("User-requested crack key removal flow completed; verification candidates: " + _pendingCrackCandidates.Count, null);
+        }
+        catch (Exception ex)
+        {
+            OutputBox.Text = "Không thể hoàn tất gỡ/xác minh key: " + ex.Message;
+            StatusText.Text = "License cleanup failed";
+            App.WriteLog("Crack license cleanup failed", ex);
+        }
+        finally
+        {
+            if (clickedButton is not null) clickedButton.IsEnabled = true;
+        }
     }
 
     private async Task CheckUpdatesQuietlyAsync()

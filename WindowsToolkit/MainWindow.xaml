@@ -305,6 +305,33 @@
                     <WrapPanel Grid.Row="2" x:Name="ActionPanel" Margin="0,0,0,8"/>
                     <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False">
                         <StackPanel>
+                            <Border x:Name="CpuControlsPanel" Visibility="Collapsed" Background="#202938" BorderBrush="#475569" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,12">
+                                <StackPanel>
+                                    <TextBlock Text="KIỂM SOÁT NHIỆT VÀ TẢI CPU" Foreground="#F59E0B" FontSize="13" FontWeight="Bold"/>
+                                    <TextBlock Text="Giới hạn CPU toàn hệ thống có thể giảm nhiệt và điện năng nhưng làm giảm hiệu năng. Hãy chọn mức phù hợp; không có mức nhiệt cố định được đảm bảo." Foreground="#CBD5E1" FontSize="11" TextWrapping="Wrap" Margin="0,5,0,8"/>
+                                    <DockPanel Margin="0,0,0,4">
+                                        <TextBlock Text="Mức CPU tối đa toàn hệ thống" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="CpuPowerLimitValue" Text="90%" Foreground="#F59E0B" FontWeight="Bold" DockPanel.Dock="Right"/>
+                                    </DockPanel>
+                                    <Slider x:Name="CpuPowerLimitSlider" Minimum="50" Maximum="100" Value="90" TickFrequency="5" IsSnapToTickEnabled="True" ValueChanged="CpuPowerLimitSlider_ValueChanged"/>
+                                    <StackPanel Orientation="Horizontal" Margin="0,3,0,12">
+                                        <Button Content="ÁP DỤNG MỨC CPU" Click="ApplyCpuPowerLimit_Click" MinWidth="155" Margin="0,0,8,0"/>
+                                        <Button Content="KHÔI PHỤC MỨC GỐC" Click="RestoreCpuPowerLimit_Click" MinWidth="155" Margin="0"/>
+                                    </StackPanel>
+                                    <TextBlock Text="GIỚI HẠN CPU THEO TỪNG TIẾN TRÌNH" Foreground="#F59E0B" FontSize="12" FontWeight="Bold" Margin="0,4,0,5"/>
+                                    <ComboBox x:Name="CpuProcessSelector" DisplayMemberPath="Label" Height="32" Background="#111C30" Foreground="#E5E7EB" BorderBrush="#475569" Margin="0,0,0,7"/>
+                                    <DockPanel Margin="0,0,0,4">
+                                        <TextBlock Text="Mức sử dụng tối đa của tiến trình" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="CpuProcessLimitValue" Text="50%" Foreground="#F59E0B" FontWeight="Bold" DockPanel.Dock="Right"/>
+                                    </DockPanel>
+                                    <Slider x:Name="CpuProcessLimitSlider" Minimum="10" Maximum="100" Value="50" TickFrequency="5" IsSnapToTickEnabled="True" ValueChanged="CpuProcessLimitSlider_ValueChanged"/>
+                                    <StackPanel Orientation="Horizontal" Margin="0,3,0,4">
+                                        <Button Content="ÁP DỤNG GIỚI HẠN" Click="ApplyCpuProcessLimit_Click" MinWidth="155" Margin="0,0,8,0"/>
+                                        <Button Content="GỠ GIỚI HẠN" Click="RestoreCpuProcessLimit_Click" MinWidth="155" Margin="0"/>
+                                    </StackPanel>
+                                    <TextBlock Text="Lưu ý: Windows có thể từ chối nếu tiến trình đã thuộc một nhóm kiểm soát khác. Không áp dụng cho tiến trình hệ thống hoặc chính Windows Toolkit." Foreground="#9CA3AF" FontSize="10" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
                             <Border x:Name="DashboardMeters" Background="#202938" BorderBrush="#334155" BorderThickness="1" CornerRadius="14" Padding="14" Margin="0,0,0,12">
                                 <Grid HorizontalAlignment="Stretch">
                                     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
@@ -355,7 +382,7 @@
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0" Text="Changes to Windows settings require confirmation. Backups are stored in %ProgramData%\WindowsToolkit."
+            <TextBlock Grid.Column="0" Text="Các thay đổi hệ thống luôn cần xác nhận. Bản sao lưu khôi phục được lưu riêng; ứng dụng không tạo tệp nhật ký."
                        Foreground="#64798E" FontSize="10" VerticalAlignment="Center"/>
             <TextBlock x:Name="VersionText" Grid.Column="1" Text="Version"
                        Foreground="#536A80" FontSize="10" FontWeight="SemiBold"

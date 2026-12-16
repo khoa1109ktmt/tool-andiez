@@ -23,6 +23,9 @@ public partial class MainWindow : Window
     private bool _metricsRefreshing;
     private List<ToolkitService.CrackLicenseKeyCandidate> _pendingCrackCandidates = new();
     private DateTime _lastDiskSnapshotAt = DateTime.MinValue;
+    private bool _updateAvailable;
+    private string? _latestUpdateVersion;
+
     private (bool HealthAvailable, double Health, string ValueText, string Detail, string Label) _cachedDiskSnapshot = (false, double.NaN, "N/A", "Reading disk...", "SSD");
 
     public MainWindow(AuthService auth, AuthService.AuthProfile profile)
@@ -139,7 +142,12 @@ public partial class MainWindow : Window
         });
 
         DashboardMeters.Visibility = Visibility.Collapsed; MiniMetricsPanel.Visibility = Visibility.Visible;
-        ActionPanel.Children.Clear(); ProgressPanel.Visibility = Visibility.Collapsed; CrackUninstallPanel.Visibility = Visibility.Collapsed; ProcessGrid.Visibility = grid ? Visibility.Visible : Visibility.Collapsed;
+        ActionPanel.Children.Clear(); ProgressPanel.Visibility = Visibility.Collapsed; CrackUninstallPanel.Visibility = Visibility.Collapsed;
+        UpdateInstallButton.Visibility = Visibility.Collapsed;
+        UpdateInstallButton.IsEnabled = false;
+        _updateAvailable = false;
+        _latestUpdateVersion = null;
+        ProcessGrid.Visibility = grid ? Visibility.Visible : Visibility.Collapsed;
         OutputBox.Visibility = grid ? Visibility.Collapsed : Visibility.Visible; OutputBox.Clear();
     }
     private void AddAction(string label, Action action, bool warning = false)
@@ -749,31 +757,115 @@ public partial class MainWindow : Window
         catch { /* A temporary network/API failure must not prevent normal app use. */ }
     }
 
-    private void Update_Click(object s, RoutedEventArgs e)
+    private void SetUpdateInstallAvailability(bool available, string? latestVersion = null)
+    {
+        _updateAvailable = available;
+        _latestUpdateVersion = available ? latestVersion : null;
+        UpdateInstallButton.IsEnabled = available;
+        UpdateInstallButton.ToolTip = available
+            ? $"Tải và cài đặt Windows Toolkit phiên bản {_latestUpdateVersion}."
+            : "Bạn đang sử dụng phiên bản mới nhất hoặc chưa kiểm tra được cập nhật.";
+        ActionHint.Text = available
+            ? $"Đã có phiên bản mới {_latestUpdateVersion}. Nút Tải Và Cài Đặt ở góc dưới bên phải đã sẵn sàng."
+            : "Chưa có bản cập nhật mới. Nút Tải Và Cài Đặt sẽ được làm mờ.";
+    }
+
+    private async Task RefreshUpdateAvailabilityAsync()
+    {
+        try
+        {
+            var result = await _updater.CheckAsync();
+            SetUpdateInstallAvailability(result.IsAvailable, result.LatestVersion);
+            if (!result.IsAvailable)
+                StatusText.Text = $"Bạn đang dùng phiên bản mới nhất • {result.CurrentVersion}";
+        }
+        catch (Exception ex)
+        {
+            SetUpdateInstallAvailability(false);
+            ActionHint.Text = "Không thể kiểm tra cập nhật lúc này. Hãy thử lại bằng nút Kiểm tra cập nhật.";
+            StatusText.Text = "Kiểm tra cập nhật không thành công.";
+            App.WriteLog("Update availability check failed", ex);
+        }
+    }
+
+    private async void Update_Click(object s, RoutedEventArgs e)
     {
         SetPage("Cập nhật ứng dụng", "Kiểm tra phiên bản Windows Toolkit mới được phát hành trên GitHub.", "Tệp cập nhật được tải từ GitHub Releases chính thức và xác minh mã SHA-256 trước khi cài đặt.");
+        UpdateInstallButton.Visibility = Visibility.Visible;
+        SetUpdateInstallAvailability(false);
+
         AddAsyncAction("Kiểm tra cập nhật", async progress =>
         {
             progress.Report("Đang kiểm tra bản phát hành trên GitHub...");
             var result = await _updater.CheckAsync();
+            SetUpdateInstallAvailability(result.IsAvailable, result.LatestVersion);
             if (!result.IsAvailable)
-                return $"You are using the latest version.\r\nCurrent version: {result.CurrentVersion}";
-            ActionHint.Text = $"Version {result.LatestVersion} is available.";
-            return $"UPDATE AVAILABLE\r\nCurrent version: {result.CurrentVersion}\r\nLatest version: {result.LatestVersion}\r\n\r\nRelease notes:\r\n{result.ReleaseNotes}";
+                return $"Bạn đang sử dụng phiên bản mới nhất.\\r\\nPhiên bản hiện tại: {result.CurrentVersion}";
+            return $"ĐÃ CÓ BẢN CẬP NHẬT\\r\\nPhiên bản hiện tại: {result.CurrentVersion}\\r\\nPhiên bản mới: {result.LatestVersion}\\r\\n\\r\\nGhi chú phát hành:\\r\\n{result.ReleaseNotes}";
         });
-        AddAsyncAction("Tải và cài đặt bản cập nhật", async progress =>
+
+        await RefreshUpdateAvailabilityAsync();
+    }
+
+    private async void UpdateInstall_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_updateAvailable) return;
+
+        UpdateInstallButton.IsEnabled = false;
+        try
         {
             var result = await _updater.CheckAsync();
-            if (!result.IsAvailable) return $"You already have the latest version ({result.CurrentVersion}).";
-            if (!Confirm($"Download Windows Toolkit {result.LatestVersion} and install it? The app will close and reopen after updating."))
-                return "Update cancelled.";
-            progress.Report("Đang tải bản cập nhật từ GitHub...");
+            SetUpdateInstallAvailability(result.IsAvailable, result.LatestVersion);
+            if (!result.IsAvailable)
+            {
+                ShowOutput($"Bạn đang sử dụng phiên bản mới nhất ({result.CurrentVersion}).");
+                return;
+            }
+
+            if (!Confirm($"Tải Windows Toolkit {result.LatestVersion} và cài đặt? Ứng dụng sẽ tự đóng rồi mở lại sau khi cập nhật."))
+                return;
+
+            OutputBox.Visibility = Visibility.Visible;
+            ProcessGrid.Visibility = Visibility.Collapsed;
+            ProgressPanel.Visibility = Visibility.Visible;
+            OperationProgress.Value = 0;
+            ProgressPercent.Text = "0%";
+            ProgressLabel.Text = "Đang chuẩn bị tải bản cập nhật...";
+            StatusText.Text = "Đang tải bản cập nhật...";
+
+            var progress = new Progress<string>(message =>
+            {
+                ProgressLabel.Text = message;
+                StatusText.Text = message;
+                var match = Regex.Match(message, @"(\\d{1,3})\\s*%");
+                if (match.Success && int.TryParse(match.Groups[1].Value, out var percent))
+                {
+                    percent = Math.Clamp(percent, 0, 100);
+                    OperationProgress.Value = percent;
+                    ProgressPercent.Text = $"{percent}%";
+                }
+            });
+
             var downloaded = await _updater.DownloadAndVerifyAsync(result, progress);
-            progress.Report("Đang chuẩn bị cài đặt...");
+            OperationProgress.Value = 100;
+            ProgressPercent.Text = "100%";
+            ProgressLabel.Text = "Đã tải và xác minh SHA-256. Đang khởi chạy trình cài đặt...";
             _updater.LaunchInstaller(downloaded);
             Application.Current.Shutdown();
-            return "The updater is starting.";
-        }, true);
+        }
+        catch (Exception ex)
+        {
+            ProgressPanel.Visibility = Visibility.Visible;
+            ProgressLabel.Text = "Cập nhật không thành công.";
+            StatusText.Text = "Cập nhật thất bại.";
+            ShowOutput("Không thể tải hoặc cài đặt bản cập nhật.\\r\\n" + ex.Message);
+            await RefreshUpdateAvailabilityAsync();
+        }
+        finally
+        {
+            if (IsLoaded && _updateAvailable)
+                UpdateInstallButton.IsEnabled = true;
+        }
     }
 
     private static bool Confirm(string message) => MessageBox.Show(message, "Windows Toolkit confirmation", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;

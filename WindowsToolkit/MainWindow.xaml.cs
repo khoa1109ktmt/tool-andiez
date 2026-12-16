@@ -800,8 +800,8 @@ public partial class MainWindow : Window
             var result = await _updater.CheckAsync();
             SetUpdateInstallAvailability(result.IsAvailable, result.LatestVersion);
             if (!result.IsAvailable)
-                return $"Bạn đang sử dụng phiên bản mới nhất.\\r\\nPhiên bản hiện tại: {result.CurrentVersion}";
-            return $"ĐÃ CÓ BẢN CẬP NHẬT\\r\\nPhiên bản hiện tại: {result.CurrentVersion}\\r\\nPhiên bản mới: {result.LatestVersion}\\r\\n\\r\\nGhi chú phát hành:\\r\\n{result.ReleaseNotes}";
+                return $"Bạn đang sử dụng phiên bản mới nhất.\r\nPhiên bản hiện tại: {result.CurrentVersion}";
+            return $"ĐÃ CÓ BẢN CẬP NHẬT\r\nPhiên bản hiện tại: {result.CurrentVersion}\r\nPhiên bản mới: {result.LatestVersion}\r\n\r\nGhi chú phát hành:\r\n{result.ReleaseNotes}";
         });
 
         await RefreshUpdateAvailabilityAsync();
@@ -837,7 +837,7 @@ public partial class MainWindow : Window
             {
                 ProgressLabel.Text = message;
                 StatusText.Text = message;
-                var match = Regex.Match(message, @"(\\d{1,3})\\s*%");
+                var match = Regex.Match(message, @"(\d{1,3})\s*%");
                 if (match.Success && int.TryParse(match.Groups[1].Value, out var percent))
                 {
                     percent = Math.Clamp(percent, 0, 100);
@@ -858,7 +858,7 @@ public partial class MainWindow : Window
             ProgressPanel.Visibility = Visibility.Visible;
             ProgressLabel.Text = "Cập nhật không thành công.";
             StatusText.Text = "Cập nhật thất bại.";
-            ShowOutput("Không thể tải hoặc cài đặt bản cập nhật.\\r\\n" + ex.Message);
+            ShowOutput("Không thể tải hoặc cài đặt bản cập nhật.\r\n" + ex.Message);
             await RefreshUpdateAvailabilityAsync();
         }
         finally

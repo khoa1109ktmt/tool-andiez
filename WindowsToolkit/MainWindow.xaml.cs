@@ -17,9 +17,48 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        CreateDesktopShortcutIfMissing();
         AdminLabel.Text = IsAdministrator() ? "Administrator mode" : "Standard mode";
         ShowDashboard();
         Loaded += async (_, _) => await CheckUpdatesQuietlyAsync();
+    }
+
+    private static void CreateDesktopShortcutIfMissing()
+    {
+        try
+        {
+            var exePath = Environment.ProcessPath;
+            if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath)) return;
+
+            var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            var shortcutPath = Path.Combine(desktop, "Windows Toolkit.lnk");
+            if (File.Exists(shortcutPath)) return;
+
+            var shellType = Type.GetTypeFromProgID("WScript.Shell");
+            if (shellType is null) return;
+            object? shellObject = Activator.CreateInstance(shellType);
+            if (shellObject is null) return;
+
+            try
+            {
+                dynamic shell = shellObject;
+                dynamic shortcut = shell.CreateShortcut(shortcutPath);
+                shortcut.TargetPath = exePath;
+                shortcut.WorkingDirectory = Path.GetDirectoryName(exePath) ?? AppContext.BaseDirectory;
+                shortcut.Description = "Windows Toolkit - Design by Andiez";
+                shortcut.IconLocation = exePath + ",0";
+                shortcut.Save();
+            }
+            finally
+            {
+                if (System.Runtime.InteropServices.Marshal.IsComObject(shellObject))
+                    System.Runtime.InteropServices.Marshal.FinalReleaseComObject(shellObject);
+            }
+        }
+        catch
+        {
+            // Shortcut creation is optional and must never prevent the toolkit from starting.
+        }
     }
 
     private static bool IsAdministrator() => new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);

@@ -459,30 +459,45 @@ public sealed class ToolkitService
 
     public string GetDiskHealthReport()
     {
-        var report = new StringBuilder($"DISK HEALTH REPORT • {DateTime.Now:yyyy-MM-dd HH:mm:ss}\r\n\r\n");
-        string physical;
+        var report = new StringBuilder($"DISK HEALTH MONITOR • {DateTime.Now:yyyy-MM-dd HH:mm:ss}\\r\\n");
+        report.AppendLine("SMART / STORAGE RELIABILITY");
+        report.AppendLine("A health percentage is shown only when Windows exposes a valid Wear value (percentage of endurance consumed). It is calculated as 100 - Wear.");
+        report.AppendLine("If the controller, driver or USB/RAID bridge does not expose this value, the percentage is marked unavailable; it is never guessed.\\r\\n");
+
+        var found = false;
         try
         {
-            physical = RunPowerShell("$ErrorActionPreference='Stop'; Get-PhysicalDisk | ForEach-Object { $ops=($_.OperationalStatus -join ','); '{0}|{1}|{2}|{3}|{4:N1}' -f $_.FriendlyName,$_.MediaType,$_.HealthStatus,$ops,($_.Size/1GB) }");
+            var raw = RunPowerShell("$ErrorActionPreference='Stop'; Get-PhysicalDisk | ForEach-Object { $d=$_; $r=$null; try { $r=$d | Get-StorageReliabilityCounter -ErrorAction Stop } catch {}; $wear=if($null -ne $r -and $null -ne $r.Wear -and [double]$r.Wear -ge 0 -and [double]$r.Wear -le 100){[math]::Round([double]$r.Wear,1)}else{$null}; $temp=if($null -ne $r){$r.Temperature}else{$null}; $hours=if($null -ne $r){$r.PowerOnHours}else{$null}; $readErr=if($null -ne $r){$r.ReadErrorsTotal}else{$null}; $writeErr=if($null -ne $r){$r.WriteErrorsTotal}else{$null}; $uncRead=if($null -ne $r){$r.ReadErrorsUncorrected}else{$null}; $uncWrite=if($null -ne $r){$r.WriteErrorsUncorrected}else{$null}; '{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}|{9}|{10}|{11}' -f $d.FriendlyName,$d.MediaType,$d.HealthStatus,($d.OperationalStatus -join ','),[math]::Round($d.Size/1GB,1),$wear,$temp,$hours,$readErr,$writeErr,$uncRead,$uncWrite }");
+            foreach (var line in raw.Split(new[] { "\\r\\n", "\\n" }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var parts = line.Split('|');
+                if (parts.Length < 12) continue;
+                found = true;
+                report.AppendLine("------------------------------------------------------------");
+                report.AppendLine($"DRIVE: {parts[0]}");
+                report.AppendLine($"MEDIA: {parts[1]}   |   CAPACITY: {parts[4]} GB");
+                report.AppendLine($"WINDOWS HEALTH: {parts[2]}   |   STATUS: {parts[3]}");
+                if (double.TryParse(parts[5], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var wear) && wear >= 0 && wear <= 100)
+                    report.AppendLine($"HEALTH ESTIMATE: {100d - wear:0.#}% remaining  (wear used: {wear:0.#}%)");
+                else
+                    report.AppendLine("HEALTH PERCENTAGE: Not available from this drive/controller (no reliable Wear value).");
+                report.AppendLine($"TEMPERATURE: {(string.IsNullOrWhiteSpace(parts[6]) ? "Not reported" : parts[6] + " °C")}");
+                report.AppendLine($"POWER-ON HOURS: {(string.IsNullOrWhiteSpace(parts[7]) ? "Not reported" : parts[7])}");
+                report.AppendLine($"TOTAL READ ERRORS: {(string.IsNullOrWhiteSpace(parts[8]) ? "Not reported" : parts[8])}");
+                report.AppendLine($"TOTAL WRITE ERRORS: {(string.IsNullOrWhiteSpace(parts[9]) ? "Not reported" : parts[9])}");
+                report.AppendLine($"UNCORRECTED READ ERRORS: {(string.IsNullOrWhiteSpace(parts[10]) ? "Not reported" : parts[10])}");
+                report.AppendLine($"UNCORRECTED WRITE ERRORS: {(string.IsNullOrWhiteSpace(parts[11]) ? "Not reported" : parts[11])}\\r\\n");
+            }
         }
         catch (Exception ex)
         {
-            physical = "Physical disk health query unavailable: " + ex.Message;
-        }
-
-        var found = false;
-        foreach (var line in physical.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries))
-        {
-            var parts = line.Split('|');
-            if (parts.Length < 5) continue;
-            found = true;
-            report.AppendLine($"Disk: {parts[0]}\r\nType: {parts[1]}\r\nHealth: {parts[2]}\r\nOperational status: {parts[3]}\r\nCapacity: {parts[4]} GB\r\n");
+            report.AppendLine("SMART / reliability data query unavailable: " + ex.Message);
         }
 
         if (!found)
         {
-            report.AppendLine("Windows Storage Management did not return physical disk health data.");
-            report.AppendLine("Basic Windows disk status:");
+            report.AppendLine("Windows Storage Management did not return physical-disk reliability data.");
+            report.AppendLine("Basic disk status (not a SMART health percentage):");
             try
             {
                 report.AppendLine(RunPowerShell("Get-CimInstance Win32_DiskDrive | ForEach-Object { '{0}|{1}|{2}|{3:N1} GB' -f $_.Model,$_.Status,$_.MediaType,($_.Size/1GB) }"));
@@ -490,22 +505,24 @@ public sealed class ToolkitService
             catch (Exception ex) { report.AppendLine("Fallback query failed: " + ex.Message); }
         }
 
-        report.AppendLine("\r\nVOLUME CAPACITY");
+        report.AppendLine("\\r\\nVOLUME CAPACITY");
         foreach (var drive in DriveInfo.GetDrives().Where(d => d.IsReady && d.DriveType == DriveType.Fixed))
         {
             try
             {
                 var used = drive.TotalSize - drive.AvailableFreeSpace;
-                report.AppendLine($"{drive.Name} {drive.VolumeLabel} | {drive.DriveFormat} | Used {used / 1e9:0.0} GB / {drive.TotalSize / 1e9:0.0} GB | Free {drive.AvailableFreeSpace / 1e9:0.0} GB");
+                var usedPercent = drive.TotalSize > 0 ? used * 100d / drive.TotalSize : 0;
+                report.AppendLine($"{drive.Name} {drive.VolumeLabel} | {drive.DriveFormat} | {usedPercent:0.#}% used | Used {used / 1e9:0.0} GB / {drive.TotalSize / 1e9:0.0} GB | Free {drive.AvailableFreeSpace / 1e9:0.0} GB");
             }
             catch { }
         }
-        report.AppendLine("\r\nNOTE: HealthStatus is the status exposed by Windows and the storage controller; it is not a complete SMART diagnostic. If a disk reports Warning, Unhealthy, Predictive Failure or I/O errors, back up important files promptly.");
+
+        report.AppendLine("\\r\\nIMPORTANT: Wear is a device-reported endurance value and is not available on every HDD, SSD, NVMe, RAID or USB enclosure. Windows HealthStatus alone is not converted into a percentage. Back up important data promptly if Windows reports Warning/Unhealthy, or if SMART reports uncorrected errors.");
         EnsureData();
         var file = Path.Combine(DataDir, $"DiskHealth_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
         File.WriteAllText(file, report.ToString());
-        Log("Disk health report generated.");
-        report.AppendLine($"\r\nReport saved to: {file}");
+        Log("Detailed disk health and reliability report generated.");
+        report.AppendLine($"\\r\\nReport saved to: {file}");
         return report.ToString();
     }
 

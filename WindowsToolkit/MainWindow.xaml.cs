@@ -122,9 +122,9 @@ public partial class MainWindow : Window
     }
     private void ShowDashboard()
     {
-        SetPage("Dashboard & RAM", "Live system overview • RAM, CPU and NVIDIA GPU telemetry.", "Live gauges refresh automatically. GPU temperature and VRAM are read from NVIDIA driver telemetry; unavailable values are shown explicitly, never estimated.", true);
+        SetPage("Dashboard & RAM", "Live system overview • RAM, CPU and NVIDIA GPU telemetry.", "Live gauges refresh automatically. GPU temperature and VRAM are read from NVIDIA driver telemetry; unavailable values are shown explicitly, never estimated.");
         DashboardMeters.Visibility = Visibility.Visible; MiniMetricsPanel.Visibility = Visibility.Collapsed;
-        AddAction("Refresh RAM & processes", RefreshDashboard);
+        AddAction("Refresh gauges", RefreshDashboard);
         AddAction("Scan & Optimize RAM", OptimizeRam, true);
         AddAction("Inspect optional services", () => ShowOutput(_tools.GetServiceReport()));
         AddAction("Apply optional service profile", () =>
@@ -174,7 +174,7 @@ public partial class MainWindow : Window
         var cpu = _tools.GetCpuLoad();
         UpdateGauge(MiniCpuGauge, cpu, $"{cpu:0}%", "Processor");
         UpdateGauge(MainCpuGauge, cpu, $"{cpu:0}%", _tools.GetCpuName());
-        ProcessGrid.ItemsSource = _tools.GetTopProcesses();
+        ProcessGrid.Visibility = Visibility.Collapsed;
         StatusText.Text = "Snapshot updated • " + DateTime.Now.ToString("HH:mm:ss");
     }
     private static void UpdateGauge(CircularGauge gauge, double percent, string value, string detail)

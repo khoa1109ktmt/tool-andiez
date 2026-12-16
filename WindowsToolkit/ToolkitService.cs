@@ -529,10 +529,19 @@ public sealed class ToolkitService
             double? health = null;
             var source = "SMART status only; no reliable percentage";
 
+            // smartctl 7.5 normalizes endurance data across ATA, SCSI and NVMe.
+            if (root.TryGetProperty("endurance_used", out var endurance) &&
+                endurance.TryGetProperty("current_percent", out var enduranceUsedValue) &&
+                enduranceUsedValue.TryGetDouble(out var enduranceUsed) && enduranceUsed >= 0)
+            {
+                health = Math.Clamp(100d - enduranceUsed, 0d, 100d);
+                source = $"SMART endurance_used ({enduranceUsed:0.#}% used)";
+            }
+
             if (root.TryGetProperty("nvme_smart_health_information_log", out var nvme))
             {
                 var used = GetNumber(nvme, "percentage_used");
-                if (used.HasValue && used.Value >= 0)
+                if (!health.HasValue && used.HasValue && used.Value >= 0)
                 {
                     health = Math.Clamp(100d - used.Value, 0d, 100d);
                     source = $"NVMe Percentage Used ({used.Value:0.#}% used)";

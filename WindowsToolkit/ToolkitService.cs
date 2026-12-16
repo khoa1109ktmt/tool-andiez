@@ -52,7 +52,12 @@ public sealed class ToolkitService
     }
     public double GetCpuLoad()
     {
-        try { return Math.Clamp(double.Parse(Run("powershell.exe", "-NoProfile -Command \"(Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average\"").Trim().Split('\n').Last().Trim()), 0, 100); }
+        try
+        {
+            var output = Run("powershell.exe", "-NoProfile -Command \"$v=(Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average; [string]$v\"");
+            var match = System.Text.RegularExpressions.Regex.Match(output, @"\d+(?:\.\d+)?");
+            return match.Success && double.TryParse(match.Value, System.Globalization.CultureInfo.InvariantCulture, out var value) ? Math.Clamp(value, 0, 100) : 0;
+        }
         catch { return 0; }
     }
     public string GetWindowsName() => $"{Environment.OSVersion.VersionString}";

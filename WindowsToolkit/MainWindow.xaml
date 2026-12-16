@@ -89,6 +89,10 @@
                                 <Border x:Name="NavAccent" Width="4" HorizontalAlignment="Left"
                                         VerticalAlignment="Stretch" CornerRadius="2"
                                         Background="#FFF7ED" Opacity="0" Margin="0,4,0,4"/>
+                                <Border x:Name="NavRgbGlow" BorderThickness="1" CornerRadius="8"
+                                        Background="Transparent" Opacity="0" IsHitTestVisible="False">
+                                    <Border.BorderBrush><SolidColorBrush Color="#42D7F5"/></Border.BorderBrush>
+                                </Border>
                                 <ContentPresenter VerticalAlignment="Center"
                                                   HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                                   Margin="5,0,0,0"/>
@@ -108,18 +112,11 @@
                                 <Setter TargetName="NavBorder" Property="Background" Value="#4C6B8F"/>
                                 <Setter TargetName="NavBorder" Property="BorderBrush" Value="#FDBA74"/>
                                 <Setter TargetName="NavAccent" Property="Opacity" Value="0.75"/>
+                                <Setter TargetName="NavRgbGlow" Property="Opacity" Value="0.9"/>
                                 <MultiDataTrigger.EnterActions>
                                     <BeginStoryboard x:Name="NavRgbHover" HandoffBehavior="SnapshotAndReplace">
                                         <Storyboard>
-                                            <ColorAnimationUsingKeyFrames Storyboard.TargetName="NavBorder"
-                                                Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)"
-                                                Duration="0:0:2.4" RepeatBehavior="Forever">
-                                                <LinearColorKeyFrame Value="#315A78" KeyTime="0:0:0"/>
-                                                <LinearColorKeyFrame Value="#245B67" KeyTime="0:0:0.8"/>
-                                                <LinearColorKeyFrame Value="#4A4778" KeyTime="0:0:1.6"/>
-                                                <LinearColorKeyFrame Value="#315A78" KeyTime="0:0:2.4"/>
-                                            </ColorAnimationUsingKeyFrames>
-                                            <ColorAnimationUsingKeyFrames Storyboard.TargetName="NavBorder"
+                                            <ColorAnimationUsingKeyFrames Storyboard.TargetName="NavRgbGlow"
                                                 Storyboard.TargetProperty="(Border.BorderBrush).(SolidColorBrush.Color)"
                                                 Duration="0:0:2.4" RepeatBehavior="Forever">
                                                 <LinearColorKeyFrame Value="#42D7F5" KeyTime="0:0:0"/>

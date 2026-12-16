@@ -249,6 +249,236 @@ public sealed class ToolkitService
         Run("reg.exe", $"export \"{key}\" \"{file}\" /y"); Log($"Registry backup created: {file}");
     }
 
+
+    public sealed record CrackLicenseKeyCandidate(string ProductName, string LicenseDescription, string LicenseStatus, string LastFive, string SourceScript, string Evidence, bool IsWindows);
+    public sealed record CrackLicenseKeyReview(List<CrackLicenseKeyCandidate> Candidates, string EvidenceSummary);
+
+    private static readonly string[] CrackToolIndicators = ["kmspico", "kmsauto", "autokms", "aact", "re-loader", "reloader", "ohook"];
+
+    private List<string> FindKnownCrackToolIndicators()
+    {
+        var hits = new List<string>();
+        try
+        {
+            foreach (var process in Process.GetProcesses())
+            {
+                try
+                {
+                    if (CrackToolIndicators.Any(term => process.ProcessName.Contains(term, StringComparison.OrdinalIgnoreCase)))
+                        hits.Add("Process: " + process.ProcessName);
+                }
+                catch { }
+                finally { process.Dispose(); }
+            }
+        }
+        catch { }
+
+        try
+        {
+            var services = RunPowerShell("Get-CimInstance Win32_Service | ForEach-Object { '{0}|{1}|{2}' -f $_.Name,$_.DisplayName,$_.PathName }");
+            foreach (var line in services.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries))
+                if (CrackToolIndicators.Any(term => line.Contains(term, StringComparison.OrdinalIgnoreCase)))
+                    hits.Add("Service: " + line);
+        }
+        catch { }
+
+        try
+        {
+            var tasks = RunPowerShell("Get-ScheduledTask | ForEach-Object { '{0}|{1}|{2}' -f $_.TaskName,$_.TaskPath,($_.Actions | Out-String) }");
+            foreach (var line in tasks.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries))
+                if (CrackToolIndicators.Any(term => line.Contains(term, StringComparison.OrdinalIgnoreCase)))
+                    hits.Add("Scheduled task: " + line);
+        }
+        catch { }
+
+        var commonFolders = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads")
+        }.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase);
+        foreach (var folder in commonFolders)
+        {
+            try
+            {
+                foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.TopDirectoryOnly))
+                {
+                    var name = Path.GetFileName(file);
+                    if (CrackToolIndicators.Any(term => name.Contains(term, StringComparison.OrdinalIgnoreCase)))
+                        hits.Add("File: " + file);
+                }
+            }
+            catch { }
+        }
+
+        return hits.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private static bool OfficeKeyStillInvalid(string output, string lastFive)
+    {
+        string status = "";
+        foreach (var raw in output.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var line = raw.Trim();
+            if (line.StartsWith("LICENSE NAME:", StringComparison.OrdinalIgnoreCase))
+                status = "";
+            else if (line.StartsWith("LICENSE STATUS:", StringComparison.OrdinalIgnoreCase))
+                status = line["LICENSE STATUS:".Length..].Trim();
+            else if (line.StartsWith("Last 5 characters of installed product key:", StringComparison.OrdinalIgnoreCase))
+            {
+                var suffix = line[(line.IndexOf(':') + 1)..].Trim();
+                if (suffix.Equals(lastFive, StringComparison.OrdinalIgnoreCase))
+                    return Regex.IsMatch(status, @"NOTIFICATIONS|UNLICENSED|NON[- ]?GENUINE", RegexOptions.IgnoreCase);
+            }
+        }
+        return false;
+    }
+
+    private static string[] FindOfficeLicenseScripts() =>
+    new[]
+    {
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Microsoft Office", "root", "Office16", "OSPP.VBS"),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Microsoft Office", "Office16", "OSPP.VBS"),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Microsoft Office", "Office15", "OSPP.VBS"),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft Office", "root", "Office16", "OSPP.VBS"),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft Office", "Office16", "OSPP.VBS"),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft Office", "Office15", "OSPP.VBS")
+    }.Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+
+    private static string RunOfficeLicenseCommand(string script, string argument, out int exitCode)
+    {
+        var psi = new ProcessStartInfo("cscript.exe")
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        psi.ArgumentList.Add("//nologo");
+        psi.ArgumentList.Add(script);
+        psi.ArgumentList.Add(argument);
+        using var process = Process.Start(psi) ?? throw new InvalidOperationException("Could not start the Office licensing script.");
+        var stdout = process.StandardOutput.ReadToEndAsync();
+        var stderr = process.StandardError.ReadToEndAsync();
+        if (!process.WaitForExit(60000))
+        {
+            process.Kill(true);
+            throw new TimeoutException("Office licensing command timed out.");
+        }
+        exitCode = process.ExitCode;
+        return stdout.GetAwaiter().GetResult() + Environment.NewLine + stderr.GetAwaiter().GetResult();
+    }
+
+    public CrackLicenseKeyReview GetCrackKeyRemovalReview()
+    {
+        var evidence = FindKnownCrackToolIndicators();
+        var candidates = new List<CrackLicenseKeyCandidate>();
+        var evidenceSummary = evidence.Count == 0
+            ? "Không phát hiện process/service/task có tên trùng công cụ crack đã biết."
+            : string.Join(Environment.NewLine, evidence);
+
+        // Office: only propose a key when its own OSPP status is invalid AND a separate known crack-tool indicator exists.
+        if (evidence.Count > 0)
+        {
+            foreach (var script in FindOfficeLicenseScripts())
+            {
+                var output = RunOfficeLicenseCommand(script, "/dstatusall", out _);
+                string product = "", description = "", status = "", lastFive = "";
+                void AddCurrent()
+                {
+                    if (string.IsNullOrWhiteSpace(lastFive)) return;
+                    var invalid = Regex.IsMatch(status, @"NOTIFICATIONS|UNLICENSED|NON[- ]?GENUINE", RegexOptions.IgnoreCase);
+                    if (invalid)
+                        candidates.Add(new CrackLicenseKeyCandidate(product, description, status, lastFive, script, evidenceSummary, false));
+                }
+
+                foreach (var raw in output.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var line = raw.Trim();
+                    if (line.StartsWith("LICENSE NAME:", StringComparison.OrdinalIgnoreCase))
+                    {
+                        AddCurrent();
+                        product = line["LICENSE NAME:".Length..].Trim();
+                        description = ""; status = ""; lastFive = "";
+                    }
+                    else if (line.StartsWith("LICENSE DESCRIPTION:", StringComparison.OrdinalIgnoreCase))
+                        description = line["LICENSE DESCRIPTION:".Length..].Trim();
+                    else if (line.StartsWith("LICENSE STATUS:", StringComparison.OrdinalIgnoreCase))
+                        status = line["LICENSE STATUS:".Length..].Trim();
+                    else if (line.StartsWith("Last 5 characters of installed product key:", StringComparison.OrdinalIgnoreCase))
+                        lastFive = line[(line.IndexOf(':') + 1)..].Trim();
+                }
+                AddCurrent();
+            }
+
+            // Windows: use slmgr /dlv so the suffix shown is for the currently installed Windows key.
+            var windowsScript = Path.Combine(Environment.SystemDirectory, "slmgr.vbs");
+            if (File.Exists(windowsScript))
+            {
+                var windows = RunOfficeLicenseCommand(windowsScript, "/dlv", out _);
+                var keyMatch = Regex.Match(windows, @"Partial Product Key:\s*([A-Z0-9]{5})", RegexOptions.IgnoreCase);
+                var statusMatch = Regex.Match(windows, @"License Status:\s*([^\r\n]+)", RegexOptions.IgnoreCase);
+                var nameMatch = Regex.Match(windows, @"Name:\s*([^\r\n]+)", RegexOptions.IgnoreCase);
+                var descriptionMatch = Regex.Match(windows, @"Description:\s*([^\r\n]+)", RegexOptions.IgnoreCase);
+                var windowsStatus = statusMatch.Success ? statusMatch.Groups[1].Value.Trim() : "";
+                if (keyMatch.Success && Regex.IsMatch(windowsStatus, @"NOTIFICATION|UNLICENSED|NON[- ]?GENUINE", RegexOptions.IgnoreCase))
+                {
+                    candidates.Add(new CrackLicenseKeyCandidate(
+                        nameMatch.Success ? nameMatch.Groups[1].Value.Trim() : "Windows",
+                        descriptionMatch.Success ? descriptionMatch.Groups[1].Value.Trim() : "Windows Software Protection Platform",
+                        windowsStatus,
+                        keyMatch.Groups[1].Value.ToUpperInvariant(),
+                        windowsScript,
+                        evidenceSummary,
+                        true));
+                }
+            }
+        }
+
+        return new CrackLicenseKeyReview(candidates, evidenceSummary);
+    }
+
+    public string RemoveCrackLicenseKey(CrackLicenseKeyCandidate candidate)
+    {
+        RequireAdmin();
+        if (candidate.LastFive.Length != 5 || candidate.LastFive.Any(ch => !char.IsLetterOrDigit(ch)))
+            throw new InvalidOperationException("The partial product key is invalid; no change was made.");
+
+        var currentEvidence = FindKnownCrackToolIndicators();
+        if (currentEvidence.Count == 0)
+            throw new InvalidOperationException("Known crack-tool indicators are no longer present. Re-scan before removal; no change was made.");
+
+        if (candidate.IsWindows)
+        {
+            var script = Path.Combine(Environment.SystemDirectory, "slmgr.vbs");
+            var currentWindows = RunOfficeLicenseCommand(script, "/dlv", out _);
+            var currentKey = Regex.Match(currentWindows, @"Partial Product Key:\s*([A-Z0-9]{5})", RegexOptions.IgnoreCase);
+            var currentStatus = Regex.Match(currentWindows, @"License Status:\s*([^\r\n]+)", RegexOptions.IgnoreCase);
+            if (!currentKey.Success || !currentKey.Groups[1].Value.Equals(candidate.LastFive, StringComparison.OrdinalIgnoreCase) ||
+                !currentStatus.Success || !Regex.IsMatch(currentStatus.Groups[1].Value, @"NOTIFICATION|UNLICENSED|NON[- ]?GENUINE", RegexOptions.IgnoreCase))
+                throw new InvalidOperationException("Windows current key or activation state changed since review. Re-scan; no change was made.");
+
+            var output = RunOfficeLicenseCommand(script, "/upk", out var exitCode);
+            Log($"Windows product key uninstall requested for partial key *****-{candidate.LastFive}; exit {exitCode}.");
+            if (exitCode != 0) throw new InvalidOperationException(output);
+            return "Windows product key uninstall command completed. Reboot or recheck activation status to confirm.";
+        }
+
+        if (!File.Exists(candidate.SourceScript) || !FindOfficeLicenseScripts().Contains(candidate.SourceScript, StringComparer.OrdinalIgnoreCase))
+            throw new InvalidOperationException("The Office licensing script changed or is no longer present. Re-scan; no change was made.");
+
+        var current = RunOfficeLicenseCommand(candidate.SourceScript, "/dstatusall", out _);
+        if (!OfficeKeyStillInvalid(current, candidate.LastFive))
+            throw new InvalidOperationException("Office key/status no longer matches the reviewed candidate. Re-scan; no change was made.");
+
+        var result = RunOfficeLicenseCommand(candidate.SourceScript, "/unpkey:" + candidate.LastFive, out var officeExitCode);
+        Log($"Office product key uninstall requested for partial key *****-{candidate.LastFive}; exit {officeExitCode}.");
+        if (officeExitCode != 0) throw new InvalidOperationException(result);
+        return result + Environment.NewLine + "Office key removal command completed. Re-run License & Security Check to verify.";
+    }
+
     public string GetLicenseSecurityReport(IProgress<string>? progress = null)
     {
         var report = new StringBuilder($"WINDOWS & OFFICE LICENSE AUDIT • {DateTime.Now:yyyy-MM-dd HH:mm:ss}\r\n");
@@ -457,6 +687,133 @@ public sealed class ToolkitService
         return output + (string.IsNullOrWhiteSpace(error) ? "" : Environment.NewLine + error);
     }
 
+    private sealed record SmartDiskReading(double? Health, string Model, string Status, string Temperature, string PowerOnHours, string Source);
+    private static readonly object SmartCacheLock = new();
+    private static DateTime SmartCacheTime;
+    private static int SmartCacheDisk = -1;
+    private static SmartDiskReading? SmartCacheValue;
+
+    private static string? GetBundledSmartctlPath()
+    {
+        try
+        {
+            EnsureData();
+            var path = Path.Combine(DataDir, "smartctl.exe");
+            if (!File.Exists(path))
+            {
+                using var resource = typeof(ToolkitService).Assembly.GetManifestResourceStream("WindowsToolkit.smartctl.exe");
+                if (resource is null) return null;
+                using var output = File.Create(path);
+                resource.CopyTo(output);
+            }
+            return path;
+        }
+        catch (Exception ex) { Log("smartctl extraction unavailable: " + ex.Message); return null; }
+    }
+
+    private static int? GetSystemPhysicalDiskNumber()
+    {
+        try
+        {
+            var raw = RunPowerShell("$ErrorActionPreference='Stop'; $l=$env:SystemDrive.TrimEnd(':'); (Get-Partition -DriveLetter $l -ErrorAction Stop | Select-Object -First 1).DiskNumber");
+            var match = Regex.Match(raw, @"(?m)^\s*(\d+)\s*$");
+            return match.Success && int.TryParse(match.Groups[1].Value, out var number) ? number : null;
+        }
+        catch (Exception ex) { Log("Could not map system volume to physical disk: " + ex.Message); return null; }
+    }
+
+    private static SmartDiskReading? ReadSmartctl(int diskNumber)
+    {
+        lock (SmartCacheLock)
+        {
+            if (SmartCacheDisk == diskNumber && DateTime.UtcNow - SmartCacheTime < TimeSpan.FromMinutes(1))
+                return SmartCacheValue;
+        }
+        try
+        {
+            var smartctl = GetBundledSmartctlPath();
+            if (smartctl is null) return null;
+            var psi = new ProcessStartInfo(smartctl) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+            psi.ArgumentList.Add("-j"); psi.ArgumentList.Add("-a"); psi.ArgumentList.Add("-d"); psi.ArgumentList.Add("auto");
+            psi.ArgumentList.Add($@"\\.\PhysicalDrive{diskNumber}");
+            using var process = Process.Start(psi);
+            if (process is null) return null;
+            var stdoutTask = process.StandardOutput.ReadToEndAsync();
+            var stderrTask = process.StandardError.ReadToEndAsync();
+            if (!process.WaitForExit(15000)) { process.Kill(true); return null; }
+            var json = stdoutTask.GetAwaiter().GetResult();
+            _ = stderrTask.GetAwaiter().GetResult();
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            string GetString(JsonElement parent, string name)
+                => parent.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "";
+            double? GetNumber(JsonElement parent, string name)
+                => parent.TryGetProperty(name, out var value) && value.TryGetDouble(out var number) ? number : null;
+
+            var model = GetString(root, "model_name");
+            var status = root.TryGetProperty("smart_status", out var smartStatus) &&
+                         smartStatus.TryGetProperty("passed", out var passed) && passed.ValueKind is JsonValueKind.True or JsonValueKind.False
+                ? (passed.GetBoolean() ? "PASSED" : "FAILED") : "NOT REPORTED";
+            var temperature = "";
+            var hours = "";
+            double? health = null;
+            var source = "SMART status only; no reliable percentage";
+
+            // smartctl 7.5 normalizes endurance data across ATA, SCSI and NVMe.
+            if (root.TryGetProperty("endurance_used", out var endurance) &&
+                endurance.TryGetProperty("current_percent", out var enduranceUsedValue) &&
+                enduranceUsedValue.TryGetDouble(out var enduranceUsed) && enduranceUsed >= 0)
+            {
+                health = Math.Clamp(100d - enduranceUsed, 0d, 100d);
+                source = $"SMART endurance_used ({enduranceUsed:0.#}% used)";
+            }
+
+            if (root.TryGetProperty("nvme_smart_health_information_log", out var nvme))
+            {
+                var used = GetNumber(nvme, "percentage_used");
+                if (!health.HasValue && used.HasValue && used.Value >= 0)
+                {
+                    health = Math.Clamp(100d - used.Value, 0d, 100d);
+                    source = $"NVMe Percentage Used ({used.Value:0.#}% used)";
+                }
+                var temp = GetNumber(nvme, "temperature");
+                if (temp.HasValue) temperature = temp.Value.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " °C";
+                var power = GetNumber(nvme, "power_on_hours");
+                if (power.HasValue) hours = power.Value.ToString("0", System.Globalization.CultureInfo.InvariantCulture);
+            }
+            else if (root.TryGetProperty("ata_smart_attributes", out var ata) &&
+                     ata.TryGetProperty("table", out var table) && table.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var attribute in table.EnumerateArray())
+                {
+                    var name = GetString(attribute, "name");
+                    var normalized = GetNumber(attribute, "value");
+                    if (normalized.HasValue && normalized.Value is >= 0 and <= 100 &&
+                        (name.Equals("Percent_Lifetime_Remain", StringComparison.OrdinalIgnoreCase) ||
+                         name.Equals("SSD_Life_Left", StringComparison.OrdinalIgnoreCase) ||
+                         name.Equals("Media_Wearout_Indicator", StringComparison.OrdinalIgnoreCase) ||
+                         name.Equals("Remaining_Lifetime_Perc", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        health = normalized.Value;
+                        source = $"ATA vendor SMART attribute: {name}";
+                        break;
+                    }
+                }
+            }
+
+            var reading = new SmartDiskReading(health, model, status, temperature, hours, source);
+            lock (SmartCacheLock) { SmartCacheDisk = diskNumber; SmartCacheTime = DateTime.UtcNow; SmartCacheValue = reading; }
+            Log($"smartctl read PhysicalDrive{diskNumber}: {status}; health={(health.HasValue ? health.Value.ToString("0.#") + "%" : "unavailable")}.");
+            return reading;
+        }
+        catch (Exception ex)
+        {
+            Log("smartctl query failed: " + ex.Message);
+            lock (SmartCacheLock) { SmartCacheDisk = diskNumber; SmartCacheTime = DateTime.UtcNow; SmartCacheValue = null; }
+            return null;
+        }
+    }
+
     public (bool HealthAvailable, double Health, string ValueText, string Detail, string Label) GetDashboardDiskSnapshot()
     {
         var root = Path.GetPathRoot(Environment.SystemDirectory) ?? Path.DirectorySeparatorChar.ToString();
@@ -466,12 +823,22 @@ public sealed class ToolkitService
         var detail = $"{drive.Name} Free {freeGb:0.0}/{totalGb:0.0} GB";
         try
         {
-            const string query = "$ErrorActionPreference='Stop'; $letter=$env:SystemDrive.TrimEnd(':'); $p=Get-Partition -DriveLetter $letter -ErrorAction Stop | Select-Object -First 1; $d=Get-Disk -Number $p.DiskNumber -ErrorAction Stop; $pd=Get-PhysicalDisk | Where-Object { $_.DeviceId -eq [string]$d.Number } | Select-Object -First 1; if($null -eq $pd){$pd=Get-PhysicalDisk | Where-Object { $_.FriendlyName -eq $d.FriendlyName } | Select-Object -First 1}; if($null -eq $pd){'UNKNOWN||'}else{$r=$null; try{$r=$pd | Get-StorageReliabilityCounter -ErrorAction Stop}catch{}; $wear=if($null -ne $r -and $null -ne $r.Wear -and [double]$r.Wear -ge 0 -and [double]$r.Wear -le 100){[string]([double]$r.Wear)}else{''}; '{0}|{1}|{2}' -f $pd.MediaType,$pd.HealthStatus,$wear}";
+            var diskNumber = GetSystemPhysicalDiskNumber();
+            if (diskNumber.HasValue)
+            {
+                var smart = ReadSmartctl(diskNumber.Value);
+                if (smart?.Health is double smartHealth)
+                    return (true, smartHealth, $"{smartHealth:0}%", detail, "SSD");
+                if (smart is not null && !string.IsNullOrWhiteSpace(smart.Model))
+                    detail += $" • {smart.Model}";
+            }
+
+            const string query = "$ErrorActionPreference='Stop'; $letter=$env:SystemDrive.TrimEnd(':'); $p=Get-Partition -DriveLetter $letter -ErrorAction Stop | Select-Object -First 1; $d=Get-Disk -Number $p.DiskNumber -ErrorAction Stop; $pd=Get-PhysicalDisk | Where-Object { $_.DeviceId -eq [string]$d.Number } | Select-Object -First 1; if($null -eq $pd){$pd=Get-PhysicalDisk | Where-Object { $_.FriendlyName -eq $d.FriendlyName } | Select-Object -First 1}; if($null -eq $pd){'UNKNOWN||'}else{$r=$null; try{$r=$pd | Get-StorageReliabilityCounter -ErrorAction Stop}catch{}; $wear=if($null -ne $r -and $null -ne $r.Wear -and [double]$r.Wear -gt 0 -and [double]$r.Wear -le 100){[string]([double]$r.Wear)}else{''}; '{0}|{1}|{2}' -f $pd.MediaType,$pd.HealthStatus,$wear}";
             var raw = RunPowerShell(query).Trim();
             var parts = raw.Split('|');
             var media = parts.Length > 0 ? parts[0].Trim() : "UNKNOWN";
             var label = media.Equals("SSD", StringComparison.OrdinalIgnoreCase) ? "SSD" : "DISK";
-            if (parts.Length >= 3 && double.TryParse(parts[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var wear) && wear >= 0 && wear <= 100)
+            if (parts.Length >= 3 && double.TryParse(parts[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var wear) && wear > 0 && wear <= 100)
             {
                 var health = 100d - wear;
                 return (true, health, $"{health:0}%", detail, label);
@@ -485,7 +852,20 @@ public sealed class ToolkitService
     {
         var report = new StringBuilder($"DISK HEALTH MONITOR • {DateTime.Now:yyyy-MM-dd HH:mm:ss}\r\n");
         report.AppendLine("SMART / STORAGE RELIABILITY");
-        report.AppendLine("A health percentage is shown only when Windows exposes a valid Wear value (percentage of endurance consumed). It is calculated as 100 - Wear.");
+        var systemDiskNumber = GetSystemPhysicalDiskNumber();
+        if (systemDiskNumber.HasValue)
+        {
+            var smart = ReadSmartctl(systemDiskNumber.Value);
+            report.AppendLine($"SMARTCTL SYSTEM DISK: PhysicalDrive{systemDiskNumber.Value}");
+            report.AppendLine($"MODEL: {(string.IsNullOrWhiteSpace(smart?.Model) ? "Not reported" : smart.Model)}");
+            report.AppendLine($"SMART STATUS: {smart?.Status ?? "Unavailable"}");
+            report.AppendLine($"SMART HEALTH: {(smart?.Health is double smartHealth ? smartHealth.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "% remaining" : "N/A")}");
+            report.AppendLine($"HEALTH SOURCE: {smart?.Source ?? "smartctl unavailable or drive did not expose usable data"}");
+            report.AppendLine($"TEMPERATURE: {(string.IsNullOrWhiteSpace(smart?.Temperature) ? "Not reported" : smart.Temperature)}");
+            report.AppendLine($"POWER-ON HOURS: {(string.IsNullOrWhiteSpace(smart?.PowerOnHours) ? "Not reported" : smart.PowerOnHours)}");
+        }
+        report.AppendLine();
+        report.AppendLine("A health estimate is shown only when Windows exposes a non-zero Wear value (percentage of endurance consumed). It is calculated as 100 - Wear. A reported Wear value of 0 is treated as unavailable because some storage drivers return 0 as an unsupported/default placeholder; this avoids displaying a misleading 100%. A genuinely new drive may therefore show N/A until a trustworthy SMART source is available.");
         report.AppendLine("If the controller, driver or USB/RAID bridge does not expose this value, the percentage is marked unavailable; it is never guessed.\r\n");
 
         var found = false;
@@ -501,7 +881,7 @@ public sealed class ToolkitService
                 report.AppendLine($"DRIVE: {parts[0]}");
                 report.AppendLine($"MEDIA: {parts[1]}   |   CAPACITY: {parts[4]} GB");
                 report.AppendLine($"WINDOWS HEALTH: {parts[2]}   |   STATUS: {parts[3]}");
-                if (double.TryParse(parts[5], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var wear) && wear >= 0 && wear <= 100)
+                if (double.TryParse(parts[5], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var wear) && wear > 0 && wear <= 100)
                     report.AppendLine($"HEALTH ESTIMATE: {100d - wear:0.#}% remaining  (wear used: {wear:0.#}%)");
                 else
                     report.AppendLine("HEALTH PERCENTAGE: Not available from this drive/controller (no reliable Wear value).");

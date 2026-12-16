@@ -15,6 +15,21 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
+      - name: Prepare Smartmontools SMART utility
+        shell: pwsh
+        run: |
+          choco install 7zip.install -y --no-progress
+          $sevenZip = Join-Path $env:ProgramFiles "7-Zip/7z.exe"
+          if (-not (Test-Path $sevenZip)) { $sevenZip = Join-Path ${env:ProgramFiles(x86)} "7-Zip/7z.exe" }
+          if (-not (Test-Path $sevenZip)) { throw "7-Zip was not installed; cannot extract the official Smartmontools package." }
+          $installer = Join-Path $env:TEMP "smartmontools-7.5.win32-setup.exe"
+          $extract = Join-Path $env:TEMP "smartmontools-extracted"
+          Invoke-WebRequest -Uri "https://github.com/smartmontools/smartmontools/releases/download/RELEASE_7_5/smartmontools-7.5.win32-setup.exe" -OutFile $installer
+          New-Item -ItemType Directory -Force -Path $extract | Out-Null
+          & $sevenZip x $installer "-o$extract" -y | Out-Host
+          $smartctl = Get-ChildItem -Path $extract -Filter smartctl.exe -Recurse | Select-Object -First 1
+          if (-not $smartctl) { throw "smartctl.exe was not found in the official Smartmontools installer." }
+          Copy-Item $smartctl.FullName "WindowsToolkit/smartctl.exe" -Force
       - name: Generate Windows Toolkit application icon
         shell: pwsh
         run: ./WindowsToolkit/create-app-icon.ps1
@@ -62,6 +77,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v0.1.${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
           name: Windows Toolkit v0.1.${{ github.run_number }}
           generate_release_notes: true
           files: publish/WindowsToolkit.exe

@@ -9,10 +9,6 @@
         <SolidColorBrush x:Key="PanelGradient" Color="#202938"/>
         <SolidColorBrush x:Key="PanelSoftGradient" Color="#26364B"/>
         <SolidColorBrush x:Key="ButtonGradient" Color="#26364B"/>
-        <LinearGradientBrush x:Key="NavButtonGradient" StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#DCE7F1" Offset="0"/>
-            <GradientStop Color="#B8CADD" Offset="1"/>
-        </LinearGradientBrush>
         <SolidColorBrush x:Key="ButtonHoverGradient" Color="#3A506B"/>
         <SolidColorBrush x:Key="ContentGradient" Color="#111827"/>
         <SolidColorBrush x:Key="Panel" Color="#202938"/>
@@ -55,9 +51,20 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="NavLabel" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#62CDEB"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding FontSize, RelativeSource={RelativeSource Self}}" Value="9">
+                    <Setter Property="Foreground" Value="#B8CADB"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
+                    <Setter Property="Foreground" Value="#FFFFFF"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
         <Style x:Key="NavButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Background" Value="{StaticResource NavButtonGradient}"/>
-            <Setter Property="Foreground" Value="#34495E"/>
+            <Setter Property="Background" Value="{StaticResource ButtonGradient}"/>
+            <Setter Property="Foreground" Value="#E5E7EB"/>
             <Setter Property="BorderBrush" Value="#26364B"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="HorizontalContentAlignment" Value="Left"/>
@@ -76,7 +83,7 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="NavBorder" Property="Background" Value="#293B55"/>
-                                <Setter TargetName="NavBorder" Property="BorderBrush" Value="#7897B5"/>
+                                <Setter TargetName="NavBorder" Property="BorderBrush" Value="#6F8EAD"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="NavBorder" Property="Background" Value="#3A2B1B"/>
@@ -84,6 +91,31 @@
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="NavBorder" Property="Opacity" Value="0.4"/>
                             </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="GaugeActionButton" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="2"/>
+            <Setter Property="Margin" Value="2"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="GaugeBorder" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="GaugeBorder" Property="Background" Value="#26364B"/>
+                                <Setter TargetName="GaugeBorder" Property="BorderBrush" Value="#6F8EAD"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="GaugeBorder" Property="Opacity" Value="0.78"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="GaugeBorder" Property="Opacity" Value="0.45"/></Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -167,24 +199,24 @@
                 <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <StackPanel Grid.Row="0" Margin="7,5,7,14">
-                        <TextBlock Text="WORKSPACE" Foreground="#F59E0B" FontSize="10" FontWeight="Bold"/>
-                        <TextBlock Text="Toolbox" Foreground="#E5E7EB" FontSize="20" FontWeight="Bold" Margin="0,4,0,0"/>
+                        <TextBlock Style="{StaticResource NavLabel}" Text="WORKSPACE" Foreground="#F59E0B" FontSize="10" FontWeight="Bold"/>
+                        <TextBlock Style="{StaticResource NavLabel}" Text="Toolbox" Foreground="#E5E7EB" FontSize="20" FontWeight="Bold" Margin="0,4,0,0"/>
                     </StackPanel>
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False">
                         <StackPanel>
-                            <Button Style="{StaticResource NavButton}" Content="▦   Dashboard &amp; RAM" Click="Dashboard_Click"/>
-                            <Button Style="{StaticResource NavButton}" Content="⚙   Services Manager" Click="Services_Click"/>
-                            <Button Style="{StaticResource NavButton}" Content="✦   Junk &amp; Cache Cleaner" Click="Cleaner_Click"/>
-                            <Button Style="{StaticResource NavButton}" Content="🎮   Gaming &amp; Graphics" Click="Gaming_Click"/>
-                            <Button Style="{StaticResource NavButton}" Content="⌁   Network Diagnostics" Click="Network_Click"/>
-                            <Button Style="{StaticResource NavButton}" Content="🛠   Windows Repair" Click="Repair_Click"/>
-                            <Button Style="{StaticResource NavButton}" Content="↺   Restore Center" Click="Restore_Click"/>
-                            <Button Style="{StaticResource NavButton}" Content="◉   CPU Safe Check" Click="CpuFix_Click"/>
-                            <Button Style="{StaticResource NavButton}" Content="▤   Disk Health &amp; Optimize" Click="Disk_Click"/>
-                            <Button Style="{StaticResource NavButton}" Content="🔐   License &amp; Security Check" Click="License_Click"/>
-                            <Button Style="{StaticResource NavButton}" Content="🧩   Driver Scanner" Click="Drivers_Click"/>
+                            <Button Style="{StaticResource NavButton}" Click="Dashboard_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="DASH" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Dashboard &amp; RAM" FontSize="9" Opacity="0.78"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" Click="Services_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="SVC" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Services Manager" FontSize="9" Opacity="0.78"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" Click="Cleaner_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="JCC" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Junk &amp; Cache Cleaner" FontSize="9" Opacity="0.78"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" Click="Gaming_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="GFX" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Gaming &amp; Graphics" FontSize="9" Opacity="0.78"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" Click="Network_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="NET" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Network Diagnostics" FontSize="9" Opacity="0.78"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" Click="Repair_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="WREP" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Windows Repair" FontSize="9" Opacity="0.78"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" Click="Restore_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="REST" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Restore Center" FontSize="9" Opacity="0.78"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" Click="CpuFix_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="CPU" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="CPU Safe Check" FontSize="9" Opacity="0.78"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" Click="Disk_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="DISK" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Disk Health &amp; Optimize" FontSize="9" Opacity="0.78"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" Click="License_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="SEC" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="License &amp; Security Check" FontSize="9" Opacity="0.78"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" Click="Drivers_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="DRV" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Driver Scanner" FontSize="9" Opacity="0.78"/></StackPanel></Button>
                             <Separator Background="#334155" Margin="4,8,4,8"/>
-                            <Button Style="{StaticResource NavButton}" Content="⬇   Update Center" Click="Update_Click"/>
+                            <Button Style="{StaticResource NavButton}" Click="Update_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="UPDATE" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Update Center" FontSize="9" Opacity="0.78"/></StackPanel></Button>
                         </StackPanel>
                     </ScrollViewer>
                     <Border Grid.Row="2" Background="#26364B" CornerRadius="9" Padding="10" Margin="2,12,2,1">
@@ -219,10 +251,10 @@
                             <Border x:Name="DashboardMeters" Background="#202938" BorderBrush="#334155" BorderThickness="1" CornerRadius="14" Padding="14" Margin="0,0,0,12">
                                 <Grid HorizontalAlignment="Stretch">
                                     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-                                    <local:CircularGauge x:Name="MainRamGauge" Label="RAM" ValueText="--%" DetailText="Memory usage" GaugeSize="190" StrokeThickness="13" Accent="#45D6C5" HorizontalAlignment="Center"/>
-                                    <local:CircularGauge x:Name="MainCpuGauge" Grid.Column="1" Label="CPU" ValueText="--%" DetailText="Processor load" GaugeSize="190" StrokeThickness="13" Accent="#A78BFA" HorizontalAlignment="Center"/>
-                                    <local:CircularGauge x:Name="MainGpuGauge" Grid.Column="2" Label="GPU" ValueText="--%" DetailText="NVIDIA graphics" GaugeSize="190" StrokeThickness="13" Accent="#6F8EAD" HorizontalAlignment="Center"/>
-                                    <local:CircularGauge x:Name="MainSsdGauge" Grid.Column="3" Label="SSD" ValueText="N/A" DetailText="Reading disk..." GaugeSize="170" StrokeThickness="12" Accent="#F59E0B" HorizontalAlignment="Center"/>
+                                    <Button Style="{StaticResource GaugeActionButton}" ToolTip="Run safe RAM optimization" Click="RamGauge_Click"><local:CircularGauge x:Name="MainRamGauge" Label="RAM" ValueText="--%" DetailText="Click to optimize memory" GaugeSize="190" StrokeThickness="13" Accent="#45D6C5" HorizontalAlignment="Center"/></Button>
+                                    <Button Grid.Column="1" Style="{StaticResource GaugeActionButton}" ToolTip="Run CPU safe check" Click="CpuGauge_Click"><local:CircularGauge x:Name="MainCpuGauge" Label="CPU" ValueText="--%" DetailText="Click to inspect CPU" GaugeSize="190" StrokeThickness="13" Accent="#A78BFA" HorizontalAlignment="Center"/></Button>
+                                    <Button Grid.Column="2" Style="{StaticResource GaugeActionButton}" ToolTip="Run GPU diagnostics" Click="GpuGauge_Click"><local:CircularGauge x:Name="MainGpuGauge" Label="GPU" ValueText="--%" DetailText="Click to inspect GPU" GaugeSize="190" StrokeThickness="13" Accent="#6F8EAD" HorizontalAlignment="Center"/></Button>
+                                    <Button Grid.Column="3" Style="{StaticResource GaugeActionButton}" ToolTip="Check SSD health and optimize drives" Click="SsdGauge_Click"><local:CircularGauge x:Name="MainSsdGauge" Label="SSD HEALTH" ValueText="N/A" DetailText="Click to check health" GaugeSize="170" StrokeThickness="12" Accent="#F59E0B" HorizontalAlignment="Center"/></Button>
                                 </Grid>
                             </Border>
                             <Border x:Name="ProgressPanel" Visibility="Collapsed" Background="#202938" BorderBrush="#334155" BorderThickness="1" CornerRadius="9" Padding="11" Margin="0,0,0,10">
@@ -232,6 +264,13 @@
                                         <TextBlock x:Name="ProgressPercent" Text="0%" Foreground="#F59E0B" FontWeight="Bold" DockPanel.Dock="Right"/>
                                     </DockPanel>
                                     <ProgressBar x:Name="OperationProgress" Minimum="0" Maximum="100" Value="0" Height="8" Background="#334155" Foreground="#F59E0B" BorderThickness="0"/>
+                                </StackPanel>
+                            </Border>
+                            <Border x:Name="CrackUninstallPanel" Visibility="Collapsed" Background="#26364B" BorderBrush="#6F8EAD" BorderThickness="1" CornerRadius="9" Padding="12" Margin="0,0,0,10">
+                                <StackPanel>
+                                    <TextBlock Text="UNINSTALL KEY CRACK" Foreground="#67D5F2" FontSize="13" FontWeight="Bold"/>
+                                    <TextBlock Text="Review only suspicious, unlicensed key entries. Legitimate OEM / Retail / MAK / organizational KMS licenses are protected. Every removal requires individual confirmation." Foreground="#CBD5E1" FontSize="11" TextWrapping="Wrap" Margin="0,5,0,9"/>
+                                    <Button x:Name="UninstallCrackKeysButton" Content="SCAN &amp; REVIEW CRACK KEYS" Click="UninstallCrackKeys_Click" HorizontalAlignment="Left" MinWidth="230" Background="#3A2630" BorderBrush="#A85A68" Foreground="#FFE4E6"/>
                                 </StackPanel>
                             </Border>
                             <DataGrid x:Name="ProcessGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" Visibility="Visible" Height="300" Margin="0,4,0,10">

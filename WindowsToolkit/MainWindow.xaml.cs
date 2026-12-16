@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Win32;
+using System.Text.RegularExpressions;
 
 namespace WindowsToolkit;
 
@@ -25,7 +26,7 @@ public partial class MainWindow : Window
     private void SetPage(string title, string description, string hint, bool grid = false)
     {
         PageTitle.Text = title; PageDescription.Text = description; ActionHint.Text = hint;
-        ActionPanel.Children.Clear(); ProcessGrid.Visibility = grid ? Visibility.Visible : Visibility.Collapsed;
+        ActionPanel.Children.Clear(); ProgressPanel.Visibility = Visibility.Collapsed; ProcessGrid.Visibility = grid ? Visibility.Visible : Visibility.Collapsed;
         OutputBox.Visibility = grid ? Visibility.Collapsed : Visibility.Visible; OutputBox.Clear();
     }
     private void AddAction(string label, Action action, bool warning = false)
@@ -46,8 +47,22 @@ public partial class MainWindow : Window
                 OutputBox.Visibility = Visibility.Visible;
                 ProcessGrid.Visibility = Visibility.Collapsed;
                 OutputBox.Text = "Please wait...";
-                var progress = new Progress<string>(message => { StatusText.Text = message; ActionHint.Text = message; });
+                ProgressPanel.Visibility = Visibility.Visible;
+                OperationProgress.Value = 0; ProgressPercent.Text = "0%"; ProgressLabel.Text = "Starting...";
+                var progress = new Progress<string>(message =>
+                {
+                    var match = Regex.Match(message, @"^(\d{1,3})\|(.*)$");
+                    if (match.Success && int.TryParse(match.Groups[1].Value, out var percent))
+                    {
+                        percent = Math.Clamp(percent, 0, 100);
+                        OperationProgress.Value = percent; ProgressPercent.Text = $"{percent}%";
+                        ProgressLabel.Text = match.Groups[2].Value; StatusText.Text = $"{percent}% • {match.Groups[2].Value}";
+                        ActionHint.Text = match.Groups[2].Value;
+                    }
+                    else { ProgressLabel.Text = message; StatusText.Text = message; ActionHint.Text = message; }
+                });
                 var result = await action(progress);
+                OperationProgress.Value = 100; ProgressPercent.Text = "100%";
                 ShowOutput(result);
             }
             catch (Exception ex)
@@ -167,6 +182,25 @@ public partial class MainWindow : Window
         AddAction("Create CPU / process report", () => ShowOutput(_tools.GetCpuReport()));
         AddAction("Open Task Manager", () => Process.Start("taskmgr.exe"));
     }
+    private void Disk_Click(object s, RoutedEventArgs e)
+    {
+        SetPage("Disk Health & Optimize", "Inspect disk health, capacity and safely optimize HDD / SSD volumes.", "Health information depends on the disk controller and driver. Windows may not expose full SMART data for every USB, RAID or virtual disk. Optimize uses Windows media-aware optimization: HDD defragmentation or SSD retrim as supported.");
+        AddAsyncAction("Check disk health", async progress =>
+        {
+            progress.Report("15|Reading physical disk health...");
+            var report = await Task.Run(() => _tools.GetDiskHealthReport());
+            progress.Report("100|Disk health scan completed.");
+            return report;
+        });
+        AddAsyncAction("Optimize all fixed drives", async progress =>
+        {
+            if (!Confirm("Run Windows drive optimization on all ready fixed drives? Windows selects the appropriate operation for each drive type. Keep the PC powered on and do not interrupt the process."))
+                return "Drive optimization cancelled by user.";
+            return await _tools.OptimizeDrivesAsync(progress);
+        }, true);
+        AddAction("Open Optimize Drives in Windows", () => Process.Start(new ProcessStartInfo("dfrgui.exe") { UseShellExecute = true }));
+    }
+
     private async Task CheckUpdatesQuietlyAsync()
     {
         try

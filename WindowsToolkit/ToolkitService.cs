@@ -457,6 +457,124 @@ public sealed class ToolkitService
         return output + (string.IsNullOrWhiteSpace(error) ? "" : Environment.NewLine + error);
     }
 
+    private sealed record SmartDiskReading(double? Health, string Model, string Status, string Temperature, string PowerOnHours, string Source);
+    private static readonly object SmartCacheLock = new();
+    private static DateTime SmartCacheTime;
+    private static int SmartCacheDisk = -1;
+    private static SmartDiskReading? SmartCacheValue;
+
+    private static string? GetBundledSmartctlPath()
+    {
+        try
+        {
+            EnsureData();
+            var path = Path.Combine(DataDir, "smartctl.exe");
+            if (!File.Exists(path))
+            {
+                using var resource = typeof(ToolkitService).Assembly.GetManifestResourceStream("WindowsToolkit.smartctl.exe");
+                if (resource is null) return null;
+                using var output = File.Create(path);
+                resource.CopyTo(output);
+            }
+            return path;
+        }
+        catch (Exception ex) { Log("smartctl extraction unavailable: " + ex.Message); return null; }
+    }
+
+    private static int? GetSystemPhysicalDiskNumber()
+    {
+        try
+        {
+            var raw = RunPowerShell("$ErrorActionPreference='Stop'; $l=$env:SystemDrive.TrimEnd(':'); (Get-Partition -DriveLetter $l -ErrorAction Stop | Select-Object -First 1).DiskNumber");
+            var match = Regex.Match(raw, @"(?m)^\s*(\d+)\s*$");
+            return match.Success && int.TryParse(match.Groups[1].Value, out var number) ? number : null;
+        }
+        catch (Exception ex) { Log("Could not map system volume to physical disk: " + ex.Message); return null; }
+    }
+
+    private static SmartDiskReading? ReadSmartctl(int diskNumber)
+    {
+        lock (SmartCacheLock)
+        {
+            if (SmartCacheDisk == diskNumber && DateTime.UtcNow - SmartCacheTime < TimeSpan.FromMinutes(1))
+                return SmartCacheValue;
+        }
+        try
+        {
+            var smartctl = GetBundledSmartctlPath();
+            if (smartctl is null) return null;
+            var psi = new ProcessStartInfo(smartctl) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+            psi.ArgumentList.Add("-j"); psi.ArgumentList.Add("-a"); psi.ArgumentList.Add("-d"); psi.ArgumentList.Add("auto");
+            psi.ArgumentList.Add($@"\\.\PhysicalDrive{diskNumber}");
+            using var process = Process.Start(psi);
+            if (process is null) return null;
+            var stdoutTask = process.StandardOutput.ReadToEndAsync();
+            var stderrTask = process.StandardError.ReadToEndAsync();
+            if (!process.WaitForExit(15000)) { process.Kill(true); return null; }
+            var json = stdoutTask.GetAwaiter().GetResult();
+            _ = stderrTask.GetAwaiter().GetResult();
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            string GetString(JsonElement parent, string name)
+                => parent.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "";
+            double? GetNumber(JsonElement parent, string name)
+                => parent.TryGetProperty(name, out var value) && value.TryGetDouble(out var number) ? number : null;
+
+            var model = GetString(root, "model_name");
+            var status = root.TryGetProperty("smart_status", out var smartStatus) &&
+                         smartStatus.TryGetProperty("passed", out var passed) && passed.ValueKind is JsonValueKind.True or JsonValueKind.False
+                ? (passed.GetBoolean() ? "PASSED" : "FAILED") : "NOT REPORTED";
+            var temperature = "";
+            var hours = "";
+            double? health = null;
+            var source = "SMART status only; no reliable percentage";
+
+            if (root.TryGetProperty("nvme_smart_health_information_log", out var nvme))
+            {
+                var used = GetNumber(nvme, "percentage_used");
+                if (used.HasValue && used.Value >= 0)
+                {
+                    health = Math.Clamp(100d - used.Value, 0d, 100d);
+                    source = $"NVMe Percentage Used ({used.Value:0.#}% used)";
+                }
+                var temp = GetNumber(nvme, "temperature");
+                if (temp.HasValue) temperature = temp.Value.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " °C";
+                var power = GetNumber(nvme, "power_on_hours");
+                if (power.HasValue) hours = power.Value.ToString("0", System.Globalization.CultureInfo.InvariantCulture);
+            }
+            else if (root.TryGetProperty("ata_smart_attributes", out var ata) &&
+                     ata.TryGetProperty("table", out var table) && table.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var attribute in table.EnumerateArray())
+                {
+                    var name = GetString(attribute, "name");
+                    var normalized = GetNumber(attribute, "value");
+                    if (normalized.HasValue && normalized.Value is >= 0 and <= 100 &&
+                        (name.Equals("Percent_Lifetime_Remain", StringComparison.OrdinalIgnoreCase) ||
+                         name.Equals("SSD_Life_Left", StringComparison.OrdinalIgnoreCase) ||
+                         name.Equals("Media_Wearout_Indicator", StringComparison.OrdinalIgnoreCase) ||
+                         name.Equals("Remaining_Lifetime_Perc", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        health = normalized.Value;
+                        source = $"ATA vendor SMART attribute: {name}";
+                        break;
+                    }
+                }
+            }
+
+            var reading = new SmartDiskReading(health, model, status, temperature, hours, source);
+            lock (SmartCacheLock) { SmartCacheDisk = diskNumber; SmartCacheTime = DateTime.UtcNow; SmartCacheValue = reading; }
+            Log($"smartctl read PhysicalDrive{diskNumber}: {status}; health={(health.HasValue ? health.Value.ToString("0.#") + "%" : "unavailable")}.");
+            return reading;
+        }
+        catch (Exception ex)
+        {
+            Log("smartctl query failed: " + ex.Message);
+            lock (SmartCacheLock) { SmartCacheDisk = diskNumber; SmartCacheTime = DateTime.UtcNow; SmartCacheValue = null; }
+            return null;
+        }
+    }
+
     public (bool HealthAvailable, double Health, string ValueText, string Detail, string Label) GetDashboardDiskSnapshot()
     {
         var root = Path.GetPathRoot(Environment.SystemDirectory) ?? Path.DirectorySeparatorChar.ToString();
@@ -466,7 +584,17 @@ public sealed class ToolkitService
         var detail = $"{drive.Name} Free {freeGb:0.0}/{totalGb:0.0} GB";
         try
         {
-            const string query = "$ErrorActionPreference='Stop'; $letter=$env:SystemDrive.TrimEnd(':'); $p=Get-Partition -DriveLetter $letter -ErrorAction Stop | Select-Object -First 1; $d=Get-Disk -Number $p.DiskNumber -ErrorAction Stop; $pd=Get-PhysicalDisk | Where-Object { $_.DeviceId -eq [string]$d.Number } | Select-Object -First 1; if($null -eq $pd){$pd=Get-PhysicalDisk | Where-Object { $_.FriendlyName -eq $d.FriendlyName } | Select-Object -First 1}; if($null -eq $pd){'UNKNOWN||'}else{$r=$null; try{$r=$pd | Get-StorageReliabilityCounter -ErrorAction Stop}catch{}; $wear=if($null -ne $r -and $null -ne $r.Wear -and [double]$r.Wear -ge 0 -and [double]$r.Wear -le 100){[string]([double]$r.Wear)}else{''}; '{0}|{1}|{2}' -f $pd.MediaType,$pd.HealthStatus,$wear}";
+            var diskNumber = GetSystemPhysicalDiskNumber();
+            if (diskNumber.HasValue)
+            {
+                var smart = ReadSmartctl(diskNumber.Value);
+                if (smart?.Health is double smartHealth)
+                    return (true, smartHealth, $"{smartHealth:0}%", detail, "SSD");
+                if (smart is not null && !string.IsNullOrWhiteSpace(smart.Model))
+                    detail += $" • {smart.Model}";
+            }
+
+            const string query = "$ErrorActionPreference='Stop'; $letter=$env:SystemDrive.TrimEnd(':'); $p=Get-Partition -DriveLetter $letter -ErrorAction Stop | Select-Object -First 1; $d=Get-Disk -Number $p.DiskNumber -ErrorAction Stop; $pd=Get-PhysicalDisk | Where-Object { $_.DeviceId -eq [string]$d.Number } | Select-Object -First 1; if($null -eq $pd){$pd=Get-PhysicalDisk | Where-Object { $_.FriendlyName -eq $d.FriendlyName } | Select-Object -First 1}; if($null -eq $pd){'UNKNOWN||'}else{$r=$null; try{$r=$pd | Get-StorageReliabilityCounter -ErrorAction Stop}catch{}; $wear=if($null -ne $r -and $null -ne $r.Wear -and [double]$r.Wear -gt 0 -and [double]$r.Wear -le 100){[string]([double]$r.Wear)}else{''}; '{0}|{1}|{2}' -f $pd.MediaType,$pd.HealthStatus,$wear}";
             var raw = RunPowerShell(query).Trim();
             var parts = raw.Split('|');
             var media = parts.Length > 0 ? parts[0].Trim() : "UNKNOWN";

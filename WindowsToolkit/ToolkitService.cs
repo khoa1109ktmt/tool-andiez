@@ -371,14 +371,27 @@ public sealed class ToolkitService
                 AddCurrent();
             }
 
-            // Windows: only propose the currently installed key when Windows reports a non-genuine/notification state.
-            var windows = RunPowerShell("$ErrorActionPreference='Stop'; Get-CimInstance SoftwareLicensingProduct | Where-Object { $_.ApplicationId -eq '55c92734-d682-4d71-983e-d6ec3f16059f' -and $_.PartialProductKey -and $_.LicenseStatus -in @(0,4,5) } | ForEach-Object { '{0}|{1}|{2}|{3}' -f $_.Name,$_.Description,$_.LicenseStatus,$_.PartialProductKey }");
-            foreach (var line in windows.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries))
+            // Windows: use slmgr /dlv so the suffix shown is for the currently installed Windows key.
+            var windowsScript = Path.Combine(Environment.SystemDirectory, "slmgr.vbs");
+            if (File.Exists(windowsScript))
             {
-                var parts = line.Split('|');
-                if (parts.Length < 4) continue;
-                var status = parts[2] switch { "0" => "Unlicensed", "4" => "Non-genuine grace period", "5" => "Notification state", _ => parts[2] };
-                candidates.Add(new CrackLicenseKeyCandidate(parts[0], parts[1], status, parts[3], Path.Combine(Environment.SystemDirectory, "slmgr.vbs"), evidenceSummary, true));
+                var windows = RunOfficeLicenseCommand(windowsScript, "/dlv", out _);
+                var keyMatch = Regex.Match(windows, @"Partial Product Key:\s*([A-Z0-9]{5})", RegexOptions.IgnoreCase);
+                var statusMatch = Regex.Match(windows, @"License Status:\s*([^\r\n]+)", RegexOptions.IgnoreCase);
+                var nameMatch = Regex.Match(windows, @"Name:\s*([^\r\n]+)", RegexOptions.IgnoreCase);
+                var descriptionMatch = Regex.Match(windows, @"Description:\s*([^\r\n]+)", RegexOptions.IgnoreCase);
+                var windowsStatus = statusMatch.Success ? statusMatch.Groups[1].Value.Trim() : "";
+                if (keyMatch.Success && Regex.IsMatch(windowsStatus, @"NOTIFICATION|UNLICENSED|NON[- ]?GENUINE", RegexOptions.IgnoreCase))
+                {
+                    candidates.Add(new CrackLicenseKeyCandidate(
+                        nameMatch.Success ? nameMatch.Groups[1].Value.Trim() : "Windows",
+                        descriptionMatch.Success ? descriptionMatch.Groups[1].Value.Trim() : "Windows Software Protection Platform",
+                        windowsStatus,
+                        keyMatch.Groups[1].Value.ToUpperInvariant(),
+                        windowsScript,
+                        evidenceSummary,
+                        true));
+                }
             }
         }
 
@@ -397,12 +410,14 @@ public sealed class ToolkitService
 
         if (candidate.IsWindows)
         {
-            var query = RunPowerShell("$ErrorActionPreference='Stop'; Get-CimInstance SoftwareLicensingProduct | Where-Object { $_.ApplicationId -eq '55c92734-d682-4d71-983e-d6ec3f16059f' -and $_.PartialProductKey } | ForEach-Object { '{0}|{1}|{2}|{3}' -f $_.Name,$_.Description,$_.LicenseStatus,$_.PartialProductKey }");
-            var stillMatches = query.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries)
-                .Any(line => { var p = line.Split('|'); return p.Length >= 4 && p[3].Equals(candidate.LastFive, StringComparison.OrdinalIgnoreCase) && p[2] is "0" or "4" or "5"; });
-            if (!stillMatches) throw new InvalidOperationException("Windows license state or partial key changed since review. Re-scan; no change was made.");
-
             var script = Path.Combine(Environment.SystemDirectory, "slmgr.vbs");
+            var currentWindows = RunOfficeLicenseCommand(script, "/dlv", out _);
+            var currentKey = Regex.Match(currentWindows, @"Partial Product Key:\s*([A-Z0-9]{5})", RegexOptions.IgnoreCase);
+            var currentStatus = Regex.Match(currentWindows, @"License Status:\s*([^\r\n]+)", RegexOptions.IgnoreCase);
+            if (!currentKey.Success || !currentKey.Groups[1].Value.Equals(candidate.LastFive, StringComparison.OrdinalIgnoreCase) ||
+                !currentStatus.Success || !Regex.IsMatch(currentStatus.Groups[1].Value, @"NOTIFICATION|UNLICENSED|NON[- ]?GENUINE", RegexOptions.IgnoreCase))
+                throw new InvalidOperationException("Windows current key or activation state changed since review. Re-scan; no change was made.");
+
             var output = RunOfficeLicenseCommand(script, "/upk", out var exitCode);
             Log($"Windows product key uninstall requested for partial key *****-{candidate.LastFive}; exit {exitCode}.");
             if (exitCode != 0) throw new InvalidOperationException(output);

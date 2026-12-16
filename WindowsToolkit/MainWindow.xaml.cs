@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Security.Principal;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Win32;
@@ -11,11 +12,13 @@ namespace WindowsToolkit;
 public partial class MainWindow : Window
 {
     private readonly ToolkitService _tools = new();
+    private readonly UpdateService _updater = new();
     public MainWindow()
     {
         InitializeComponent();
         AdminLabel.Text = IsAdministrator() ? "Administrator mode" : "Standard mode";
         ShowDashboard();
+        Loaded += async (_, _) => await CheckUpdatesQuietlyAsync();
     }
 
     private static bool IsAdministrator() => new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
@@ -125,5 +128,43 @@ public partial class MainWindow : Window
         AddAction("Create CPU / process report", () => ShowOutput(_tools.GetCpuReport()));
         AddAction("Open Task Manager", () => Process.Start("taskmgr.exe"));
     }
+    private async Task CheckUpdatesQuietlyAsync()
+    {
+        try
+        {
+            var result = await _updater.CheckAsync();
+            if (result.IsAvailable)
+                StatusText.Text = $"Update available: {result.LatestVersion}";
+        }
+        catch { /* A temporary network/API failure must not prevent normal app use. */ }
+    }
+
+    private void Update_Click(object s, RoutedEventArgs e)
+    {
+        SetPage("Update Center", "Check for new Windows Toolkit versions published on GitHub.", "Updates are downloaded from official GitHub Releases and verified with SHA-256 before installation.");
+        AddAsyncAction("Check for Updates", async progress =>
+        {
+            progress.Report("Checking GitHub Releases...");
+            var result = await _updater.CheckAsync();
+            if (!result.IsAvailable)
+                return $"You are using the latest version.\\r\\nCurrent version: {result.CurrentVersion}";
+            ActionHint.Text = $"Version {result.LatestVersion} is available.";
+            return $"UPDATE AVAILABLE\\r\\nCurrent version: {result.CurrentVersion}\\r\\nLatest version: {result.LatestVersion}\\r\\n\\r\\nRelease notes:\\r\\n{result.ReleaseNotes}";
+        });
+        AddAsyncAction("Download and Install Update", async progress =>
+        {
+            var result = await _updater.CheckAsync();
+            if (!result.IsAvailable) return $"You already have the latest version ({result.CurrentVersion}).";
+            if (!Confirm($"Download Windows Toolkit {result.LatestVersion} and install it? The app will close and reopen after updating."))
+                return "Update cancelled.";
+            progress.Report("Downloading update from GitHub...");
+            var downloaded = await _updater.DownloadAndVerifyAsync(result, progress);
+            progress.Report("Preparing installer...");
+            _updater.LaunchInstaller(downloaded);
+            Application.Current.Shutdown();
+            return "The updater is starting.";
+        }, true);
+    }
+
     private static bool Confirm(string message) => MessageBox.Show(message, "Windows Toolkit confirmation", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
 }

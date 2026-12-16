@@ -24,6 +24,8 @@ public partial class MainWindow : Window
         InitializeComponent();
         CreateDesktopShortcutIfMissing();
         AdminLabel.Text = IsAdministrator() ? "Administrator mode" : "Standard mode";
+        var appVersion = Assembly.GetExecutingAssembly().GetName().Version;
+        VersionText.Text = $"Version {appVersion?.Major ?? 0}.{appVersion?.Minor ?? 0}.{appVersion?.Build ?? 0}";
         ShowDashboard();
         _metricsTimer.Tick += async (_, _) => await RefreshLiveMetricsAsync();
         Loaded += async (_, _) => { await RefreshLiveMetricsAsync(); _metricsTimer.Start(); await CheckUpdatesQuietlyAsync(); };

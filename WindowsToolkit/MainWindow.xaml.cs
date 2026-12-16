@@ -173,8 +173,6 @@ public partial class MainWindow : Window
         var cpu = _tools.GetCpuLoad();
         UpdateGauge(MiniCpuGauge, cpu, $"{cpu:0}%", "Processor");
         UpdateGauge(MainCpuGauge, cpu, $"{cpu:0}%", _tools.GetCpuName());
-        OsValue.Text = _tools.GetWindowsName();
-        MachineValue.Text = Environment.MachineName;
         ProcessGrid.ItemsSource = _tools.GetTopProcesses();
         StatusText.Text = "Snapshot updated • " + DateTime.Now.ToString("HH:mm:ss");
     }
@@ -213,13 +211,7 @@ public partial class MainWindow : Window
             UpdateGauge(MainGpuGauge, gpu.Available ? gpu.Usage : double.NaN, gpuText, gpuDetail);
             if (PageTitle.Text == "Dashboard & RAM")
             {
-                RamValue.Text = $"{m.UsedGb:0.0} / {m.TotalGb:0.0} GB";
-                RamSub.Text = $"{m.Percent:0}% used • {m.AvailableGb:0.0} GB available";
-                CpuValue.Text = $"{snapshot.cpu:0}%";
-                CpuSub.Text = _tools.GetCpuName();
-                OsValue.Text = _tools.GetWindowsName();
-                MachineValue.Text = Environment.MachineName;
-            }
+                                    }
         }
         catch (Exception ex) { StatusText.Text = "Live monitor: " + ex.Message; }
         finally { _metricsRefreshing = false; }

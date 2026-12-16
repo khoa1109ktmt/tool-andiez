@@ -70,14 +70,14 @@ public partial class MainWindow : Window
     }
     private void AddAction(string label, Action action, bool warning = false)
     {
-        var b = new Button { Content = label, MinWidth = 175, Background = warning ? System.Windows.Media.Brushes.DarkGoldenrod : (System.Windows.Media.Brush)FindResource("Panel") };
+        var b = new Button { Content = label, MinWidth = 175, Background = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#26364B")!, Foreground = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#F1F5F9")!, BorderBrush = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#3A506B")! };
         b.Click += (_, _) => { try { action(); } catch (Exception ex) { ShowOutput("ERROR: " + ex.Message); } };
         ActionPanel.Children.Add(b);
     }
     private void ShowOutput(string value) { OutputBox.Visibility = Visibility.Visible; ProcessGrid.Visibility = Visibility.Collapsed; OutputBox.Text = value; StatusText.Text = "Completed • " + DateTime.Now.ToString("HH:mm:ss"); }
     private void AddAsyncAction(string label, Func<IProgress<string>, Task<string>> action, bool warning = false)
     {
-        var b = new Button { Content = label, MinWidth = 210, Background = warning ? System.Windows.Media.Brushes.DarkGoldenrod : (System.Windows.Media.Brush)FindResource("Panel") };
+        var b = new Button { Content = label, MinWidth = 210, Background = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#26364B")!, Foreground = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#F1F5F9")!, BorderBrush = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString("#3A506B")! };
         b.Click += async (_, _) =>
         {
             b.IsEnabled = false;

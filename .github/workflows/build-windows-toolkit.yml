@@ -15,6 +15,9 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
+      - name: Generate Windows Toolkit application icon
+        shell: pwsh
+        run: ./WindowsToolkit/create-app-icon.ps1
       - name: Publish self-contained single-file app
         run: dotnet publish WindowsToolkit/WindowsToolkit.csproj -c Release -r win-x64 --self-contained true -p:Version=0.1.${{ github.run_number }}.0 -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
       - uses: actions/upload-artifact@v4

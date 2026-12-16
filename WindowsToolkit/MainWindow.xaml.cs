@@ -124,6 +124,7 @@ public partial class MainWindow : Window
         RamValue.Text = $"{m.UsedGb:0.0} / {m.TotalGb:0.0} GB";
         RamSub.Text = $"{m.Percent:0}% used • {m.AvailableGb:0.0} GB available";
         CpuValue.Text = $"{_tools.GetCpuLoad():0}%";
+        CpuSub.Text = _tools.GetCpuName();
         OsValue.Text = _tools.GetWindowsName();
         MachineValue.Text = Environment.MachineName;
         ProcessGrid.ItemsSource = _tools.GetTopProcesses();

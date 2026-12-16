@@ -1033,15 +1033,129 @@ public sealed class ToolkitService
 
     public async Task<string> NetworkTestAsync()
     {
-        var b = new StringBuilder($"NETWORK TEST • {DateTime.Now}\r\nTarget: store.steampowered.com\r\n");
-        try { var addresses = await System.Net.Dns.GetHostAddressesAsync("store.steampowered.com"); b.AppendLine("DNS: " + string.Join(", ", addresses.Select(a => a.ToString()))); }
-        catch (Exception ex) { b.AppendLine("DNS failed: " + ex.Message); }
-        try { using var ping = new Ping(); var r = await ping.SendPingAsync("store.steampowered.com", 4000); b.AppendLine($"Ping: {r.Status} {(r.Status == IPStatus.Success ? r.RoundtripTime + " ms" : "")}"); }
-        catch (Exception ex) { b.AppendLine("Ping: " + ex.Message); }
-        try { using var tcp = new TcpClient(); using var cts = new CancellationTokenSource(5000); await tcp.ConnectAsync("store.steampowered.com", 443, cts.Token); b.AppendLine("HTTPS TCP 443: Connected"); }
-        catch (Exception ex) { b.AppendLine("HTTPS TCP 443: Failed — " + ex.Message); }
-        EnsureData(); var file = Path.Combine(DataDir, $"Network_{DateTime.Now:yyyyMMdd_HHmmss}.txt"); await File.WriteAllTextAsync(file, b.ToString()); Log("Network diagnostics completed."); b.AppendLine("\r\nReport: " + file); return b.ToString();
+        const string target = "google.com";
+        var b = new StringBuilder($"NETWORK TEST • {DateTime.Now:yyyy-MM-dd HH:mm:ss}\r\nTarget: {target}\r\n\r\n");
+        try
+        {
+            var addresses = await System.Net.Dns.GetHostAddressesAsync(target);
+            b.AppendLine("DNS: " + string.Join(", ", addresses.Select(a => a.ToString())));
+        }
+        catch (Exception ex) { b.AppendLine("DNS resolution failed: " + ex.Message); }
+
+        try
+        {
+            using var ping = new Ping();
+            var result = await ping.SendPingAsync(target, 5000);
+            b.AppendLine($"PING: {result.Status}" + (result.Status == IPStatus.Success ? $" • {result.RoundtripTime} ms • TTL {result.Options?.Ttl}" : ""));
+        }
+        catch (Exception ex) { b.AppendLine("PING failed: " + ex.Message); }
+
+        b.AppendLine();
+        b.AppendLine("Note: Some networks block ICMP ping. A failed ping alone does not prove that Steam or the internet is unavailable.");
+        EnsureData();
+        var file = Path.Combine(DataDir, $"Network_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
+        await File.WriteAllTextAsync(file, b.ToString());
+        Log("Google.com network ping completed.");
+        b.AppendLine("\r\nReport: " + file);
+        return b.ToString();
     }
+
+    public async Task<string> ConfigureGoogleDnsAsync()
+    {
+        RequireAdmin();
+        EnsureData();
+
+        var backupPath = Path.Combine(DataDir, $"DNS_Backup_{DateTime.Now:yyyyMMdd_HHmmss}.json");
+        var escapedBackupPath = backupPath.Replace("'", "''");
+        var script = $@"
+$ErrorActionPreference = 'Stop'
+$backupPath = '{escapedBackupPath}'
+$adapters = @(Get-NetAdapter -Physical | Where-Object {{ $_.Status -eq 'Up' }})
+if ($adapters.Count -eq 0) {{ throw 'No connected physical network adapter was found.' }}
+
+$backup = @()
+foreach ($adapter in $adapters) {{
+    $v4 = Get-DnsClientServerAddress -InterfaceIndex $adapter.ifIndex -AddressFamily IPv4 -ErrorAction Stop
+    $v6 = Get-DnsClientServerAddress -InterfaceIndex $adapter.ifIndex -AddressFamily IPv6 -ErrorAction SilentlyContinue
+    $backup += [pscustomobject]@{{
+        InterfaceIndex = $adapter.ifIndex
+        InterfaceName = $adapter.Name
+        IPv4 = @($v4.ServerAddresses)
+        IPv6 = @($v6.ServerAddresses)
+    }}
+}}
+$backup | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $backupPath -Encoding UTF8
+
+try {{
+    $results = @()
+    foreach ($adapter in $adapters) {{
+        Set-DnsClientServerAddress -InterfaceIndex $adapter.ifIndex -AddressFamily IPv4 -ServerAddresses @('8.8.8.8','8.8.4.4') -ErrorAction Stop
+        $ipv6Binding = Get-NetAdapterBinding -Name $adapter.Name -ComponentID ms_tcpip6 -ErrorAction SilentlyContinue
+        if ($ipv6Binding -and $ipv6Binding.Enabled) {{
+            Set-DnsClientServerAddress -InterfaceIndex $adapter.ifIndex -AddressFamily IPv6 -ServerAddresses @('2001:4860:4860::8888','2001:4860:4860::8844') -ErrorAction Stop
+            $ipv6Result = 'IPv6 Google DNS configured'
+        }} else {{
+            $ipv6Result = 'IPv6 binding is disabled; IPv6 DNS was not changed'
+        }}
+        $results += ('Adapter: ' + $adapter.Name + ' (ifIndex ' + $adapter.ifIndex + ') - IPv4 Google DNS configured; ' + $ipv6Result)
+    }}
+    Clear-DnsClientCache
+    $results
+}} catch {{
+    foreach ($old in $backup) {{
+        try {{
+            if (@($old.IPv4).Count -gt 0) {{
+                Set-DnsClientServerAddress -InterfaceIndex $old.InterfaceIndex -AddressFamily IPv4 -ServerAddresses @($old.IPv4) -ErrorAction Stop
+            }} else {{
+                Set-DnsClientServerAddress -InterfaceIndex $old.InterfaceIndex -AddressFamily IPv4 -ResetServerAddresses -ErrorAction Stop
+            }}
+            if (@($old.IPv6).Count -gt 0) {{
+                Set-DnsClientServerAddress -InterfaceIndex $old.InterfaceIndex -AddressFamily IPv6 -ServerAddresses @($old.IPv6) -ErrorAction SilentlyContinue
+            }} else {{
+                Set-DnsClientServerAddress -InterfaceIndex $old.InterfaceIndex -AddressFamily IPv6 -ResetServerAddresses -ErrorAction SilentlyContinue
+            }}
+        }} catch {{ }}
+    }}
+    throw
+}}
+";
+        var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
+        var psi = new ProcessStartInfo("powershell.exe")
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        psi.ArgumentList.Add("-NoProfile");
+        psi.ArgumentList.Add("-ExecutionPolicy");
+        psi.ArgumentList.Add("Bypass");
+        psi.ArgumentList.Add("-EncodedCommand");
+        psi.ArgumentList.Add(encoded);
+
+        using var process = Process.Start(psi) ?? throw new InvalidOperationException("Could not start PowerShell to configure DNS.");
+        var outputTask = process.StandardOutput.ReadToEndAsync();
+        var errorTask = process.StandardError.ReadToEndAsync();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        try { await process.WaitForExitAsync(timeout.Token); }
+        catch (OperationCanceledException)
+        {
+            try { process.Kill(true); } catch { }
+            throw new TimeoutException("DNS configuration timed out. Check the adapter settings before trying again.");
+        }
+        var output = await outputTask;
+        var error = await errorTask;
+        if (process.ExitCode != 0)
+            throw new InvalidOperationException("Windows could not finish DNS configuration. Previous DNS settings were backed up and rollback was attempted.\r\n" + error + output);
+
+        Log("Google DNS configured on connected physical adapters. Previous DNS settings backed up to " + backupPath);
+        return "GOOGLE DNS CONFIGURATION COMPLETED\r\n\r\n" + output +
+               "\r\nIPv4: 8.8.8.8 / 8.8.4.4\r\nIPv6: 2001:4860:4860::8888 / 2001:4860:4860::8844 (when IPv6 is enabled)" +
+               "\r\nDNS cache flushed. Restart Steam and test the connection." +
+               "\r\n\r\nPrevious DNS settings backup: " + backupPath +
+               "\r\n\r\nNote: DNS changes may help DNS-resolution problems, but cannot guarantee a fix for every ISP routing or Steam server issue.";
+    }
+
     public async Task<string> RunSystemRepairAsync(IProgress<string>? progress = null)
     {
         RequireAdmin();

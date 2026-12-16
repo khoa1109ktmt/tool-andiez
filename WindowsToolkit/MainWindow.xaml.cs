@@ -40,7 +40,7 @@ public partial class MainWindow : Window
             // A telemetry or dashboard snapshot failure must not prevent the whole app opening.
             App.WriteLog("Dashboard initialization failed; safe mode enabled", ex);
             SetPage("Dashboard & RAM", "Live system overview • RAM, CPU and NVIDIA GPU telemetry.", "Some startup metrics are unavailable. The app remains open; see the startup log for details.");
-            ShowOutput("Dashboard initialization warning. Windows Toolkit is running in safe mode.\\r\\n" + ex.Message);
+            ShowOutput("Dashboard initialization warning. Windows Toolkit is running in safe mode.\r\n" + ex.Message);
         }
         _metricsTimer.Tick += async (_, _) => await RefreshLiveMetricsAsync();
         Loaded += async (_, _) => { await RefreshLiveMetricsAsync(); _metricsTimer.Start(); await CheckUpdatesQuietlyAsync(); };
@@ -280,15 +280,15 @@ public partial class MainWindow : Window
             return;
         }
 
-        var report = new System.Text.StringBuilder("APPS USING THE MOST RAM (eligible visible user apps)\\r\\n");
+        var report = new System.Text.StringBuilder("APPS USING THE MOST RAM (eligible visible user apps)\r\n");
         foreach (var app in candidates)
             report.AppendLine($"{app.Name} | PID {app.Id} | {app.RamMb:0} MB | {app.WindowTitle}");
-        report.AppendLine("\\r\\nChoose Yes for each app you are not using. No app will be force-terminated. Save your work first.");
+        report.AppendLine("\r\nChoose Yes for each app you are not using. No app will be force-terminated. Save your work first.");
         var closed = new System.Text.StringBuilder();
         foreach (var app in candidates)
         {
             var answer = MessageBox.Show(
-                $"Close this application gracefully?\\r\\n\\r\\n{app.Name}\\r\\nRAM: {app.RamMb:0} MB\\r\\nWindow: {app.WindowTitle}\\r\\n\\r\\nChoose No if you are using it or have unsaved work.",
+                $"Close this application gracefully?\r\n\r\n{app.Name}\r\nRAM: {app.RamMb:0} MB\r\nWindow: {app.WindowTitle}\r\n\r\nChoose No if you are using it or have unsaved work.",
                 "Windows Toolkit • RAM Optimization",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Question);
@@ -297,8 +297,8 @@ public partial class MainWindow : Window
             closed.AppendLine(result);
         }
 
-        ShowOutput(report + "\\r\\nRESULTS\\r\\n" + (closed.Length == 0 ? "No applications were closed." : closed.ToString()) +
-                   "\\r\\nWindows manages standby/cache memory automatically. A lower RAM percentage is not always better; do not close apps you need.");
+        ShowOutput(report + "\r\nRESULTS\r\n" + (closed.Length == 0 ? "No applications were closed." : closed.ToString()) +
+                   "\r\nWindows manages standby/cache memory automatically. A lower RAM percentage is not always better; do not close apps you need.");
         RefreshDashboard();
     }
     private void RefreshDashboard()
@@ -428,9 +428,16 @@ public partial class MainWindow : Window
     }
     private void Network_Click(object s, RoutedEventArgs e)
     {
-        SetPage("Network Diagnostics", "Check DNS resolution, ping and HTTPS connectivity to Steam Store.", "ICMP ping can be blocked even when HTTPS works. This tool does not change your DNS or network adapter settings.");
-        AddAction("Run Steam connectivity test", async () => ShowOutput(await _tools.NetworkTestAsync()));
-        AddAction("Open Network settings", () => Process.Start(new ProcessStartInfo("ms-settings:network-status") { UseShellExecute = true }));
+        SetPage("Network Diagnostics", "Kiểm tra kết nối bằng cách phân giải DNS và ping google.com.", "Gợi ý cho một số mạng FPT/VNPT gặp lỗi Steam: có thể thử DNS Google. Thao tác cấu hình sẽ hỏi xác nhận, yêu cầu chạy ứng dụng bằng quyền Administrator và lưu cấu hình DNS cũ để đối chiếu. DNS không đảm bảo khắc phục mọi lỗi tuyến mạng hoặc máy chủ Steam.");
+        AddAction("Ping Google.com", async () => ShowOutput(await _tools.NetworkTestAsync()));
+        AddAction("Open Network Settings", () => Process.Start(new ProcessStartInfo("ms-settings:network-status") { UseShellExecute = true }));
+        AddAction("Cấu hình DNS để vào Steam", async () =>
+        {
+            if (!Confirm("Cấu hình DNS Google cho tất cả card mạng vật lý đang kết nối?\r\n\r\nIPv4: 8.8.8.8 / 8.8.4.4\r\nIPv6: 2001:4860:4860::8888 / 2001:4860:4860::8844\r\n\r\nWindows Toolkit sẽ lưu DNS hiện tại trước khi thay đổi. Cần quyền Administrator."))
+                return;
+            try { ShowOutput(await _tools.ConfigureGoogleDnsAsync()); }
+            catch (Exception ex) { ShowOutput("DNS CONFIGURATION FAILED\r\n" + ex.Message); }
+        });
     }
     private void Repair_Click(object s, RoutedEventArgs e)
     {
@@ -740,9 +747,9 @@ public partial class MainWindow : Window
             progress.Report("Checking GitHub Releases...");
             var result = await _updater.CheckAsync();
             if (!result.IsAvailable)
-                return $"You are using the latest version.\\r\\nCurrent version: {result.CurrentVersion}";
+                return $"You are using the latest version.\r\nCurrent version: {result.CurrentVersion}";
             ActionHint.Text = $"Version {result.LatestVersion} is available.";
-            return $"UPDATE AVAILABLE\\r\\nCurrent version: {result.CurrentVersion}\\r\\nLatest version: {result.LatestVersion}\\r\\n\\r\\nRelease notes:\\r\\n{result.ReleaseNotes}";
+            return $"UPDATE AVAILABLE\r\nCurrent version: {result.CurrentVersion}\r\nLatest version: {result.LatestVersion}\r\n\r\nRelease notes:\r\n{result.ReleaseNotes}";
         });
         AddAsyncAction("Download and Install Update", async progress =>
         {

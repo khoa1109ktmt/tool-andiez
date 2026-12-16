@@ -3,6 +3,8 @@ on:
   push:
     paths:
       - "WindowsToolkit/**"
+      - "database/**"
+      - "docs/**"
       - ".github/workflows/build-windows-toolkit.yml"
   workflow_dispatch:
 permissions:

@@ -52,6 +52,16 @@ public sealed class ToolkitService
         double total = m.TotalPhys / 1073741824d, free = m.AvailPhys / 1073741824d;
         return new(total, free, total - free, (int)m.MemoryLoad);
     }
+    public string GetCpuName()
+    {
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(@"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0");
+            var name = key?.GetValue("ProcessorNameString")?.ToString();
+            return string.IsNullOrWhiteSpace(name) ? "Processor name unavailable" : name.Trim();
+        }
+        catch { return "Processor name unavailable"; }
+    }
     public double GetCpuLoad()
     {
         try

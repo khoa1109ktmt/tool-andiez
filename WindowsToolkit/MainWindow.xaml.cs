@@ -33,6 +33,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             // A telemetry or dashboard snapshot failure must not prevent the whole app opening.
+            App.WriteLog("Dashboard initialization failed; safe mode enabled", ex);
             SetPage("Dashboard & RAM", "Live system overview • RAM, CPU and NVIDIA GPU telemetry.", "Some startup metrics are unavailable. The app remains open; see the startup log for details.");
             ShowOutput("Dashboard initialization warning. Windows Toolkit is running in safe mode.\\r\\n" + ex.Message);
         }

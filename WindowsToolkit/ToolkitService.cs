@@ -1,0 +1,203 @@
+using System.Diagnostics;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Runtime.InteropServices;
+using System.Security.Principal;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Win32;
+
+namespace WindowsToolkit;
+
+public sealed class ToolkitService
+{
+    private const string Spooler = "Spooler";
+    private static readonly string[] OptionalServices = ["SysMain", "WSearch", "Fax", "RemoteRegistry", "RetailDemo", "MapsBroker", "WMPNetworkSvc"];
+    private static readonly string[] CachePaths =
+    [
+        Path.GetTempPath(), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp"),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "D3DSCache"),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NVIDIA", "DXCache"),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NVIDIA", "GLCache"),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NVIDIA Corporation", "NV_Cache"),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "discord", "Cache"),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "discord", "Code Cache"),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "discord", "GPUCache")
+    ];
+    private static string DataDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "WindowsToolkit");
+    private static string BaselineFile => Path.Combine(DataDir, "service-baseline.json");
+    private static string LogFile => Path.Combine(DataDir, "WindowsToolkit.log");
+    private static void EnsureData() => Directory.CreateDirectory(DataDir);
+    private static void Log(string s) { EnsureData(); File.AppendAllText(LogFile, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {s}{Environment.NewLine}"); }
+    private static bool IsAdmin() => new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
+    private static void RequireAdmin() { if (!IsAdmin()) throw new InvalidOperationException("Run Windows Toolkit as Administrator to perform this operation."); }
+    private static string Run(string file, string args, int timeout = 120000)
+    {
+        using var p = new Process { StartInfo = new ProcessStartInfo(file, args) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true } };
+        p.Start(); var stdout = p.StandardOutput.ReadToEnd(); var stderr = p.StandardError.ReadToEnd();
+        if (!p.WaitForExit(timeout)) { p.Kill(true); throw new TimeoutException($"{file} timed out."); }
+        var result = stdout + (string.IsNullOrWhiteSpace(stderr) ? "" : Environment.NewLine + stderr);
+        Log($"{file} {args} (exit {p.ExitCode})");
+        return result + (p.ExitCode == 0 ? "" : $"{Environment.NewLine}Exit code: {p.ExitCode}");
+    }
+    public sealed record MemoryInfo(double TotalGb, double AvailableGb, double UsedGb, int Percent);
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
+    private class MemoryStatus { public uint Length = (uint)Marshal.SizeOf<MemoryStatus>(); public uint MemoryLoad; public ulong TotalPhys; public ulong AvailPhys; public ulong TotalPageFile; public ulong AvailPageFile; public ulong TotalVirtual; public ulong AvailVirtual; public ulong AvailExtendedVirtual; }
+    [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)] private static extern bool GlobalMemoryStatusEx([In, Out] MemoryStatus buffer);
+    public MemoryInfo GetMemory()
+    {
+        var m = new MemoryStatus(); if (!GlobalMemoryStatusEx(m)) throw new InvalidOperationException("Could not read memory status.");
+        double total = m.TotalPhys / 1073741824d, free = m.AvailPhys / 1073741824d;
+        return new(total, free, total - free, (int)m.MemoryLoad);
+    }
+    public double GetCpuLoad()
+    {
+        try { return Math.Clamp(double.Parse(Run("powershell.exe", "-NoProfile -Command \"(Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average\"").Trim().Split('\n').Last().Trim()), 0, 100); }
+        catch { return 0; }
+    }
+    public string GetWindowsName() => $"{Environment.OSVersion.VersionString}";
+    public sealed record ProcessRow(string Name, int Id, double RamMb);
+    public List<ProcessRow> GetTopProcesses() => Process.GetProcesses().Select(p => { try { return new ProcessRow(p.ProcessName, p.Id, Math.Round(p.WorkingSet64 / 1048576d, 1)); } catch { return new ProcessRow(p.ProcessName, p.Id, 0); } }).OrderByDescending(p => p.RamMb).Take(20).ToList();
+    public string GetCpuReport()
+    {
+        var b = new StringBuilder($"CPU / PROCESS REPORT • {DateTime.Now}\r\nWindows: {GetWindowsName()}\r\n\r\n");
+        foreach (var p in GetTopProcesses()) b.AppendLine($"{p.Name,-35} PID {p.Id,7}  RAM {p.RamMb,8:0.0} MB");
+        var result = b.ToString(); EnsureData(); File.WriteAllText(Path.Combine(DataDir, $"CPU_Report_{DateTime.Now:yyyyMMdd_HHmmss}.txt"), result); return result;
+    }
+    private sealed record ServiceBaseline(string Name, int StartValue, bool WasRunning);
+    private static int? ReadStartValue(string name)
+    {
+        using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{name}");
+        return key?.GetValue("Start") is int value ? value : null;
+    }
+    private static bool ServiceExists(string name) => ReadStartValue(name).HasValue;
+    private static bool IsRunning(string name) => Run("sc.exe", $"query \"{name}\"").Contains("RUNNING", StringComparison.OrdinalIgnoreCase);
+    public string GetServiceReport()
+    {
+        var b = new StringBuilder("SELECTED OPTIONAL SERVICES (READ ONLY)\r\n");
+        foreach (var n in OptionalServices)
+        {
+            var start = ReadStartValue(n); b.AppendLine($"{n}: " + (start is null ? "Not installed" : $"Startup registry value = {start}; " + (IsRunning(n) ? "Running" : "Not running")));
+        }
+        b.AppendLine("\r\nProtected: Spooler, Windows Update, Defender, Audio, DHCP, DNS, RPC, Pagefile, NVIDIA and Xbox services.");
+        return b.ToString();
+    }
+    private void SaveBaseline()
+    {
+        EnsureData(); if (File.Exists(BaselineFile)) return;
+        var list = new List<ServiceBaseline>();
+        foreach (var n in OptionalServices) { var start = ReadStartValue(n); if (start.HasValue) list.Add(new(n, start.Value, IsRunning(n))); }
+        File.WriteAllText(BaselineFile, JsonSerializer.Serialize(list, new JsonSerializerOptions { WriteIndented = true }));
+        Log("Original optional-service baseline saved.");
+    }
+    private static void GuardProtected(string name) { if (string.Equals(name, Spooler, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Print Spooler is protected and cannot be modified."); }
+    public string ApplyServiceProfile()
+    {
+        RequireAdmin(); SaveBaseline(); var b = new StringBuilder("OPTIONAL SERVICE PROFILE\r\n");
+        var settings = new Dictionary<string, string> { ["SysMain"]="disabled", ["WSearch"]="demand", ["Fax"]="disabled", ["RemoteRegistry"]="disabled", ["RetailDemo"]="disabled", ["MapsBroker"]="demand", ["WMPNetworkSvc"]="demand" };
+        foreach (var item in settings)
+        {
+            GuardProtected(item.Key); if (!ServiceExists(item.Key)) { b.AppendLine($"{item.Key}: not installed, skipped"); continue; }
+            var result = Run("sc.exe", $"config \"{item.Key}\" start= {item.Value}");
+            if (item.Value == "disabled") result += Environment.NewLine + Run("sc.exe", $"stop \"{item.Key}\"");
+            b.AppendLine($"{item.Key} -> {item.Value}\r\n{result}");
+        }
+        Log("Optional service profile applied."); return b.ToString();
+    }
+    public string RestoreServices()
+    {
+        RequireAdmin(); if (!File.Exists(BaselineFile)) return "No service baseline exists. Nothing was changed.";
+        var items = JsonSerializer.Deserialize<List<ServiceBaseline>>(File.ReadAllText(BaselineFile)) ?? [];
+        var b = new StringBuilder("RESTORE ORIGINAL SERVICE SETTINGS\r\n");
+        foreach (var item in items)
+        {
+            GuardProtected(item.Name);
+            using (var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{item.Name}", true))
+            {
+                if (key is null) { b.AppendLine($"{item.Name}: no longer installed"); continue; }
+                key.SetValue("Start", item.StartValue, RegistryValueKind.DWord);
+            }
+            var state = item.WasRunning ? Run("sc.exe", $"start \"{item.Name}\"") : Run("sc.exe", $"stop \"{item.Name}\"");
+            b.AppendLine($"{item.Name}: startup value restored to {item.StartValue}\r\n{state}");
+        }
+        Log("Service baseline restored."); return b.ToString();
+    }
+    public string ScanCleanup()
+    {
+        var b = new StringBuilder("CLEANUP TARGETS (sizes are approximate)\r\n");
+        foreach (var p in GetCachePaths()) { if (!Directory.Exists(p)) { b.AppendLine($"Skip (not found): {p}"); continue; } long size = 0; try { size = Directory.EnumerateFiles(p, "*", SearchOption.AllDirectories).Sum(f => { try { return new FileInfo(f).Length; } catch { return 0L; } }); } catch { } b.AppendLine($"{p} — {size / 1048576d:0.0} MB"); }
+        return b.ToString();
+    }
+    private IEnumerable<string> GetCachePaths()
+    {
+        foreach (var p in CachePaths) yield return p;
+        foreach (var root in new[] { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Google", "Chrome", "User Data"), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "Edge", "User Data") })
+            if (Directory.Exists(root)) foreach (var profile in Directory.EnumerateDirectories(root)) foreach (var leaf in new[] { "Cache", "Code Cache", "GPUCache" }) yield return Path.Combine(profile, leaf);
+    }
+    public string CleanCaches()
+    {
+        var b = new StringBuilder("CLEANUP RESULTS\r\n"); long deleted = 0;
+        foreach (var path in GetCachePaths())
+        {
+            if (!Directory.Exists(path)) continue;
+            try { foreach (var f in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories)) try { var len = new FileInfo(f).Length; File.Delete(f); deleted += len; } catch { } 
+                foreach (var d in Directory.EnumerateDirectories(path).OrderByDescending(x => x.Length)) try { Directory.Delete(d, true); } catch { }
+                b.AppendLine("Processed: " + path);
+            } catch (Exception ex) { b.AppendLine($"Skipped {path}: {ex.Message}"); }
+        }
+        b.AppendLine($"Approximate bytes deleted: {deleted:N0}"); Log("Temporary and selected caches cleaned."); return b.ToString();
+    }
+    public string SetGameMode()
+    {
+        BackupRegistry(@"HKCU\Software\Microsoft\GameBar", "GameBar");
+        using var k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\GameBar"); k.SetValue("AllowAutoGameMode", 1, RegistryValueKind.DWord); k.SetValue("AutoGameModeEnabled", 1, RegistryValueKind.DWord);
+        Log("Game Mode preferences enabled."); return "Game Mode preferences enabled for the current user. Restart or sign out if Windows does not reflect the change.";
+    }
+    public string SetHags(bool enabled)
+    {
+        RequireAdmin(); var keyPath = @"HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers"; BackupRegistry(keyPath, "GraphicsDrivers");
+        using var k = Registry.LocalMachine.CreateSubKey(keyPath);
+        if (enabled) k.SetValue("HwSchMode", 2, RegistryValueKind.DWord); else k.DeleteValue("HwSchMode", false);
+        Log(enabled ? "HAGS preference set to ON." : "HAGS override removed.");
+        return enabled ? "HAGS preference set to ON. Restart Windows and verify the Graphics settings page; driver support is required." : "HAGS override removed. Windows / driver default will be used after restart.";
+    }
+    public string EnableFastStartup()
+    {
+        RequireAdmin(); BackupRegistry(@"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Power", "SessionManagerPower");
+        Run("powercfg.exe", "/hibernate on");
+        using var k = Registry.LocalMachine.CreateSubKey(@"SYSTEM\CurrentControlSet\Control\Session Manager\Power"); k.SetValue("HiberbootEnabled", 1, RegistryValueKind.DWord);
+        Log("Hibernate and Fast Startup preference enabled."); return "Hibernation enabled and Fast Startup preference set. Restart Windows to apply.";
+    }
+    private void BackupRegistry(string key, string label)
+    {
+        EnsureData(); var file = Path.Combine(DataDir, $"{label}_{DateTime.Now:yyyyMMdd_HHmmss}.reg");
+        Run("reg.exe", $"export \"{key}\" \"{file}\" /y"); Log($"Registry backup created: {file}");
+    }
+    public async Task<string> NetworkTestAsync()
+    {
+        var b = new StringBuilder($"NETWORK TEST • {DateTime.Now}\r\nTarget: store.steampowered.com\r\n");
+        try { var addresses = await System.Net.Dns.GetHostAddressesAsync("store.steampowered.com"); b.AppendLine("DNS: " + string.Join(", ", addresses.Select(a => a.ToString()))); }
+        catch (Exception ex) { b.AppendLine("DNS failed: " + ex.Message); }
+        try { using var ping = new Ping(); var r = await ping.SendPingAsync("store.steampowered.com", 4000); b.AppendLine($"Ping: {r.Status} {(r.Status == IPStatus.Success ? r.RoundtripTime + " ms" : "")}"); }
+        catch (Exception ex) { b.AppendLine("Ping: " + ex.Message); }
+        try { using var tcp = new TcpClient(); using var cts = new CancellationTokenSource(5000); await tcp.ConnectAsync("store.steampowered.com", 443, cts.Token); b.AppendLine("HTTPS TCP 443: Connected"); }
+        catch (Exception ex) { b.AppendLine("HTTPS TCP 443: Failed — " + ex.Message); }
+        EnsureData(); var file = Path.Combine(DataDir, $"Network_{DateTime.Now:yyyyMMdd_HHmmss}.txt"); await File.WriteAllTextAsync(file, b.ToString()); Log("Network diagnostics completed."); b.AppendLine("\r\nReport: " + file); return b.ToString();
+    }
+    public async Task<string> RunSystemRepairAsync()
+    {
+        RequireAdmin(); EnsureData(); var file = Path.Combine(DataDir, $"Repair_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
+        using var writer = new StreamWriter(file);
+        foreach (var args in new[] { "/Online /Cleanup-Image /RestoreHealth", "/scannow" })
+        {
+            var exe = args.StartsWith("/Online", StringComparison.Ordinal) ? "dism.exe" : "sfc.exe";
+            await writer.WriteLineAsync($"===== {exe} {args} =====");
+            var psi = new ProcessStartInfo(exe, args) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+            using var p = Process.Start(psi) ?? throw new InvalidOperationException($"Could not start {exe}.");
+            var stdout = p.StandardOutput.ReadToEndAsync(); var stderr = p.StandardError.ReadToEndAsync();
+            await p.WaitForExitAsync(); await writer.WriteLineAsync(await stdout); await writer.WriteLineAsync(await stderr); await writer.WriteLineAsync($"Exit code: {p.ExitCode}");
+        }
+        Log("DISM and SFC repair sequence completed."); return "DISM and SFC completed. See log:\r\n" + file;
+    }
+    public void OpenBackupFolder() { EnsureData(); Process.Start(new ProcessStartInfo("explorer.exe", $"\\\"{DataDir}\\\"") { UseShellExecute = true }); }
+}

@@ -14,6 +14,7 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
             WriteLog("AppDomain unhandled exception", args.ExceptionObject as Exception);
         TaskScheduler.UnobservedTaskException += (_, args) =>
@@ -66,6 +67,7 @@ public partial class App : Application
 
             var window = new MainWindow(auth, profile);
             MainWindow = window;
+            window.Closed += (_, _) => Shutdown();
             window.Show();
         }
         catch (Exception ex)

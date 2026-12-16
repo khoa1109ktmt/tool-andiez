@@ -190,20 +190,50 @@ public sealed class ToolkitService
         catch (Exception ex) { b.AppendLine("HTTPS TCP 443: Failed — " + ex.Message); }
         EnsureData(); var file = Path.Combine(DataDir, $"Network_{DateTime.Now:yyyyMMdd_HHmmss}.txt"); await File.WriteAllTextAsync(file, b.ToString()); Log("Network diagnostics completed."); b.AppendLine("\r\nReport: " + file); return b.ToString();
     }
-    public async Task<string> RunSystemRepairAsync()
+    public async Task<string> RunSystemRepairAsync(IProgress<string>? progress = null)
     {
-        RequireAdmin(); EnsureData(); var file = Path.Combine(DataDir, $"Repair_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
-        using var writer = new StreamWriter(file);
-        foreach (var args in new[] { "/Online /Cleanup-Image /RestoreHealth", "/scannow" })
+        RequireAdmin();
+        EnsureData();
+        var file = Path.Combine(DataDir, $"Repair_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
+        var report = new StringBuilder($"WINDOWS REPAIR REPORT • {DateTime.Now:yyyy-MM-dd HH:mm:ss}\\r\\n");
+        var commands = new[]
         {
-            var exe = args.StartsWith("/Online", StringComparison.Ordinal) ? "dism.exe" : "sfc.exe";
-            await writer.WriteLineAsync($"===== {exe} {args} =====");
-            var psi = new ProcessStartInfo(exe, args) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
-            using var p = Process.Start(psi) ?? throw new InvalidOperationException($"Could not start {exe}.");
-            var stdout = p.StandardOutput.ReadToEndAsync(); var stderr = p.StandardError.ReadToEndAsync();
-            await p.WaitForExitAsync(); await writer.WriteLineAsync(await stdout); await writer.WriteLineAsync(await stderr); await writer.WriteLineAsync($"Exit code: {p.ExitCode}");
+            (Exe: "dism.exe", Args: "/Online /Cleanup-Image /RestoreHealth", Stage: "Step 1/2: DISM is checking and repairing the Windows image. This may take 10–30 minutes or longer."),
+            (Exe: "sfc.exe", Args: "/scannow", Stage: "Step 2/2: SFC is checking protected Windows system files.")
+        };
+
+        foreach (var command in commands)
+        {
+            progress?.Report(command.Stage);
+            report.AppendLine($"===== {command.Exe} {command.Args} =====");
+            var executable = Path.Combine(Environment.SystemDirectory, command.Exe);
+            var psi = new ProcessStartInfo(executable, command.Args)
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            };
+
+            using var process = Process.Start(psi) ?? throw new InvalidOperationException($"Windows could not start {command.Exe}.");
+            var stdoutTask = process.StandardOutput.ReadToEndAsync();
+            var stderrTask = process.StandardError.ReadToEndAsync();
+            await process.WaitForExitAsync();
+            var stdout = await stdoutTask;
+            var stderr = await stderrTask;
+            report.AppendLine(stdout);
+            if (!string.IsNullOrWhiteSpace(stderr)) report.AppendLine("ERROR OUTPUT: " + stderr);
+            report.AppendLine($"Exit code: {process.ExitCode}");
+            report.AppendLine();
+            await File.WriteAllTextAsync(file, report.ToString());
+            if (process.ExitCode != 0)
+                report.AppendLine($"NOTICE: {command.Exe} returned exit code {process.ExitCode}. Review the output above.");
         }
-        Log("DISM and SFC repair sequence completed."); return "DISM and SFC completed. See log:\r\n" + file;
+
+        await File.WriteAllTextAsync(file, report.ToString());
+        Log("DISM and SFC repair sequence completed.");
+        progress?.Report("Windows repair finished. Open the report to review the result.");
+        return report + "\\r\\nRepair report saved to:\\r\\n" + file;
     }
     public void OpenBackupFolder() { EnsureData(); Process.Start(new ProcessStartInfo("explorer.exe", $"\\\"{DataDir}\\\"") { UseShellExecute = true }); }
 }

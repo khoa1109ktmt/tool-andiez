@@ -17,7 +17,7 @@ public sealed class UpdateService
     private static HttpClient CreateClient()
     {
         var client = new HttpClient();
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("WindowsToolkit-Updater/1.0");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("WindowsToolkit-Updater/1.1");
         client.Timeout = TimeSpan.FromMinutes(15);
         return client;
     }
@@ -28,136 +28,150 @@ public sealed class UpdateService
         response.EnsureSuccessStatusCode();
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         var root = doc.RootElement;
-        var tag = root.GetProperty("tag_name").GetString() ?? throw new InvalidOperationException("GitHub release has no tag.");
+        var tag = root.GetProperty("tag_name").GetString() ?? throw new InvalidOperationException("Bản phát hành GitHub không có mã phiên bản.");
         var asset = root.GetProperty("assets").EnumerateArray()
             .FirstOrDefault(a => string.Equals(a.GetProperty("name").GetString(), "WindowsToolkit.exe", StringComparison.OrdinalIgnoreCase));
-        if (asset.ValueKind == JsonValueKind.Undefined) throw new InvalidOperationException("The latest GitHub Release does not contain WindowsToolkit.exe.");
-        var url = asset.GetProperty("browser_download_url").GetString() ?? throw new InvalidOperationException("Download URL is missing.");
+        if (asset.ValueKind == JsonValueKind.Undefined) throw new InvalidOperationException("Bản phát hành mới nhất không có tệp WindowsToolkit.exe.");
+        var url = asset.GetProperty("browser_download_url").GetString() ?? throw new InvalidOperationException("Không tìm thấy đường dẫn tải bản cập nhật.");
         var digest = asset.TryGetProperty("digest", out var d) ? d.GetString() : null;
         if (string.IsNullOrWhiteSpace(digest) || !digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("GitHub Release does not provide a SHA-256 digest. Update was not offered for safety.");
+            throw new InvalidOperationException("GitHub không cung cấp mã SHA-256. Đã dừng cập nhật để bảo đảm an toàn.");
         var current = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.1.0";
         var latest = tag.TrimStart('v', 'V');
         var available = Version.TryParse(latest, out var latestVersion) &&
                         Version.TryParse(current, out var currentVersion) && latestVersion > currentVersion;
-        var notes = root.TryGetProperty("body", out var body) ? body.GetString() ?? "No release notes." : "No release notes.";
+        var notes = root.TryGetProperty("body", out var body) ? body.GetString() ?? "Không có ghi chú phát hành." : "Không có ghi chú phát hành.";
         return new UpdateCheckResult(current, latest, available, url, digest["sha256:".Length..], notes);
     }
 
     public async Task<string> DownloadAndVerifyAsync(UpdateCheckResult update, IProgress<string>? progress = null)
     {
-        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WindowsToolkit", "Updates");
-        Directory.CreateDirectory(folder);
-        var target = Path.Combine(folder, "WindowsToolkit.new.exe");
-        using var response = await Http.GetAsync(update.DownloadUrl, HttpCompletionOption.ResponseHeadersRead);
-        response.EnsureSuccessStatusCode();
-        await using (var input = await response.Content.ReadAsStreamAsync())
-        await using (var output = new FileStream(target, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true))
+        var target = Path.Combine(Path.GetTempPath(), $"WindowsToolkit-update-{Environment.ProcessId}.exe");
+        Exception? lastError = null;
+
+        for (var attempt = 1; attempt <= 3; attempt++)
         {
-            var buffer = new byte[81920];
-            long total = 0;
-            int read;
-            while ((read = await input.ReadAsync(buffer)) > 0)
+            try
             {
-                await output.WriteAsync(buffer.AsMemory(0, read));
-                total += read;
-                if (response.Content.Headers.ContentLength is long length && length > 0)
-                    progress?.Report($"Downloading update... {total * 100 / length}%");
+                if (File.Exists(target)) File.Delete(target);
+                progress?.Report($"0|Đang kết nối máy chủ tải xuống (lần {attempt}/3)...");
+                using var response = await Http.GetAsync(update.DownloadUrl, HttpCompletionOption.ResponseHeadersRead);
+                response.EnsureSuccessStatusCode();
+                var length = response.Content.Headers.ContentLength;
+                await using (var input = await response.Content.ReadAsStreamAsync())
+                await using (var output = new FileStream(target, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true))
+                {
+                    var buffer = new byte[81920];
+                    long total = 0;
+                    while (true)
+                    {
+                        using var readTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+                        var read = await input.ReadAsync(buffer.AsMemory(0, buffer.Length), readTimeout.Token);
+                        if (read == 0) break;
+                        await output.WriteAsync(buffer.AsMemory(0, read));
+                        total += read;
+                        if (length is > 0)
+                            progress?.Report($"{Math.Clamp((int)(total * 100 / length.Value), 0, 99)}|Đang tải bản cập nhật...");
+                        else
+                            progress?.Report("50|Đang tải bản cập nhật...");
+                    }
+                    await output.FlushAsync();
+                }
+
+                progress?.Report("99|Đang kiểm tra tính toàn vẹn của tệp...");
+                await using var verifyStream = File.OpenRead(target);
+                var hash = Convert.ToHexString(await SHA256.HashDataAsync(verifyStream)).ToLowerInvariant();
+                if (!CryptographicOperations.FixedTimeEquals(Convert.FromHexString(hash), Convert.FromHexString(update.Sha256)))
+                    throw new InvalidOperationException("Mã SHA-256 không khớp. Tệp tải xuống không được chấp nhận.");
+
+                progress?.Report("100|Đã tải và xác minh bản cập nhật thành công.");
+                return target;
+            }
+            catch (Exception ex)
+            {
+                lastError = ex;
+                try { if (File.Exists(target)) File.Delete(target); } catch { }
+                if (attempt < 3)
+                {
+                    progress?.Report($"{attempt * 10}|Kết nối bị gián đoạn. Đang thử tải lại...");
+                    await Task.Delay(TimeSpan.FromSeconds(2 * attempt));
+                }
             }
         }
-        await using var verifyStream = File.OpenRead(target);
-        var hash = Convert.ToHexString(await SHA256.HashDataAsync(verifyStream)).ToLowerInvariant();
-        if (!CryptographicOperations.FixedTimeEquals(Convert.FromHexString(hash), Convert.FromHexString(update.Sha256)))
-        {
-            File.Delete(target);
-            throw new InvalidOperationException("SHA-256 verification failed. The downloaded file was deleted.");
-        }
-        return target;
+
+        throw new InvalidOperationException("Không thể tải bản cập nhật sau 3 lần thử. Hãy kiểm tra kết nối Internet rồi thử lại. Chi tiết: " + lastError?.Message, lastError);
     }
 
     public void LaunchInstaller(string downloadedFile)
     {
-        var currentExe = Environment.ProcessPath ?? throw new InvalidOperationException("Cannot determine the running EXE path.");
-        if (!File.Exists(currentExe)) throw new FileNotFoundException("The currently running Windows Toolkit executable was not found.", currentExe);
-        if (!File.Exists(downloadedFile)) throw new FileNotFoundException("The verified update file was not found.", downloadedFile);
+        var currentExe = Environment.ProcessPath ?? throw new InvalidOperationException("Không xác định được vị trí ứng dụng đang chạy.");
+        if (!File.Exists(currentExe)) throw new FileNotFoundException("Không tìm thấy tệp Windows Toolkit hiện tại.", currentExe);
+        if (!File.Exists(downloadedFile)) throw new FileNotFoundException("Không tìm thấy tệp cập nhật đã xác minh.", downloadedFile);
 
-        // Keep the helper outside the application folder so it can still run when the
-        // application folder is protected by Windows permissions.
-        var updateFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WindowsToolkit", "Updates");
-        Directory.CreateDirectory(updateFolder);
-        var script = Path.Combine(updateFolder, "WindowsToolkit-update.ps1");
-        var log = Path.Combine(updateFolder, "update.log");
-
+        var script = Path.Combine(Path.GetTempPath(), $"WindowsToolkit-update-{Environment.ProcessId}.ps1");
         var scriptText = @"
 param(
     [Parameter(Mandatory=$true)][string]$CurrentPath,
     [Parameter(Mandatory=$true)][string]$NewPath,
-    [Parameter(Mandatory=$true)][int]$ProcessId,
-    [Parameter(Mandatory=$true)][string]$LogPath
+    [Parameter(Mandatory=$true)][int]$ProcessId
 )
 $ErrorActionPreference = 'Stop'
-function Write-UpdateLog([string]$Message) {
-    Add-Content -LiteralPath $LogPath -Value ('[' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + '] ' + $Message)
-}
 $backupPath = $CurrentPath + '.backup'
 $tempPath = $CurrentPath + '.update.tmp'
+$noticeKey = 'HKCU:\Software\Andiez\WindowsToolkit'
 try {
-    Write-UpdateLog ('Updater started. Waiting for process ' + $ProcessId + ' to exit.')
     $waitUntil = (Get-Date).AddSeconds(120)
     while ((Get-Process -Id $ProcessId -ErrorAction SilentlyContinue) -and (Get-Date) -lt $waitUntil) {
         Start-Sleep -Milliseconds 500
     }
-    if (Get-Process -Id $ProcessId -ErrorAction SilentlyContinue) { throw 'Timed out waiting for the application to close.' }
-    Write-UpdateLog 'Application process exited; continuing with replacement.'
-    if (-not (Test-Path -LiteralPath $NewPath -PathType Leaf)) { throw 'Downloaded update file is missing.' }
-    if (-not (Test-Path -LiteralPath $CurrentPath -PathType Leaf)) { throw 'Current application file is missing.' }
+    if (Get-Process -Id $ProcessId -ErrorAction SilentlyContinue) { throw 'Ứng dụng chưa đóng hoàn toàn sau 120 giây.' }
+    if (-not (Test-Path -LiteralPath $NewPath -PathType Leaf)) { throw 'Không tìm thấy tệp cập nhật đã tải.' }
+    if (-not (Test-Path -LiteralPath $CurrentPath -PathType Leaf)) { throw 'Không tìm thấy ứng dụng hiện tại.' }
 
     Copy-Item -LiteralPath $CurrentPath -Destination $backupPath -Force
     $replaced = $false
     for ($attempt = 1; $attempt -le 30; $attempt++) {
         try {
             Copy-Item -LiteralPath $NewPath -Destination $tempPath -Force
-            try {
-                [System.IO.File]::Replace($tempPath, $CurrentPath, $null, $true)
-            } catch {
-                Write-UpdateLog ('Atomic replace unavailable; trying move replacement: ' + $_.Exception.Message)
-                Move-Item -LiteralPath $tempPath -Destination $CurrentPath -Force
-            }
+            [System.IO.File]::Replace($tempPath, $CurrentPath, $null, $true)
             $replaced = Test-Path -LiteralPath $CurrentPath -PathType Leaf
             break
         } catch {
-            Write-UpdateLog ('Replace attempt ' + $attempt + ' failed: ' + $_.Exception.Message)
             Remove-Item -LiteralPath $tempPath -Force -ErrorAction SilentlyContinue
             Start-Sleep -Seconds 1
         }
     }
-    if (-not $replaced) { throw 'Could not replace the application after 30 attempts. The previous version will be restored.' }
+    if (-not $replaced) { throw 'Không thể thay thế tệp ứng dụng sau 30 lần thử.' }
 
     $workingDirectory = Split-Path -Parent $CurrentPath
-    Write-UpdateLog ('Starting updated application from ' + $CurrentPath)
     $newProcess = Start-Process -FilePath $CurrentPath -WorkingDirectory $workingDirectory -PassThru -ErrorAction Stop
     Start-Sleep -Seconds 8
     $newProcess.Refresh()
-    if ($newProcess.HasExited) { throw ('Updated application exited during startup with code ' + $newProcess.ExitCode) }
+    if ($newProcess.HasExited) { throw ('Ứng dụng mới thoát khi khởi động. Mã lỗi: ' + $newProcess.ExitCode) }
 
-    Write-UpdateLog ('Update succeeded. New process ID: ' + $newProcess.Id)
+    New-Item -Path $noticeKey -Force | Out-Null
+    Set-ItemProperty -Path $noticeKey -Name 'LastUpdateNotice' -Value 'Cập nhật Windows Toolkit thành công. Bản mới đã được khởi chạy.' -Force
     Remove-Item -LiteralPath $NewPath -Force -ErrorAction SilentlyContinue
-    # Keep the backup until a later successful update; it is a recovery copy.
-} catch {
-    Write-UpdateLog ('UPDATE FAILED: ' + $_.Exception.Message)
     Remove-Item -LiteralPath $tempPath -Force -ErrorAction SilentlyContinue
+} catch {
+    $message = 'Cập nhật không thành công: ' + $_.Exception.Message
     if (Test-Path -LiteralPath $backupPath) {
         try {
             Copy-Item -LiteralPath $backupPath -Destination $CurrentPath -Force
-            Write-UpdateLog 'Previous executable restored.'
+            $message += ' Phiên bản trước đã được khôi phục.'
         } catch {
-            Write-UpdateLog ('CRITICAL: could not restore backup: ' + $_.Exception.Message)
+            $message += ' Không thể tự khôi phục bản sao lưu; cần kiểm tra thủ công.'
         }
     }
+    New-Item -Path $noticeKey -Force | Out-Null
+    Set-ItemProperty -Path $noticeKey -Name 'LastUpdateNotice' -Value $message -Force
+    Remove-Item -LiteralPath $NewPath -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $tempPath -Force -ErrorAction SilentlyContinue
     if (Test-Path -LiteralPath $CurrentPath) {
-        try { Start-Process -FilePath $CurrentPath; Write-UpdateLog 'Restarted previous application.' }
-        catch { Write-UpdateLog ('Could not restart application: ' + $_.Exception.Message) }
+        try { Start-Process -FilePath $CurrentPath -ErrorAction Stop | Out-Null } catch { }
     }
+} finally {
+    Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue
 }
 ";
         File.WriteAllText(script, scriptText);
@@ -180,10 +194,16 @@ try {
         psi.ArgumentList.Add(downloadedFile);
         psi.ArgumentList.Add("-ProcessId");
         psi.ArgumentList.Add(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        psi.ArgumentList.Add("-LogPath");
-        psi.ArgumentList.Add(log);
 
-        var helper = Process.Start(psi) ?? throw new InvalidOperationException("Could not start the update helper. The current application will remain open.");
-        helper.Dispose();
+        try
+        {
+            var helper = Process.Start(psi) ?? throw new InvalidOperationException("Không thể khởi chạy trình hỗ trợ cập nhật.");
+            helper.Dispose();
+        }
+        catch
+        {
+            try { if (File.Exists(script)) File.Delete(script); } catch { }
+            throw;
+        }
     }
 }

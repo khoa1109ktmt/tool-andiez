@@ -199,7 +199,7 @@ public sealed class ToolkitService
     }
     public string ScanCleanup(IProgress<string>? progress = null)
     {
-        var b = new StringBuilder("CLEANUP TARGETS (sizes are approximate)\r\n");
+        var b = new StringBuilder("CÁC THƯ MỤC CACHE (dung lượng ước tính)\r\n");
         var paths = GetCachePaths().ToList();
         for (var index = 0; index < paths.Count; index++)
         {
@@ -292,7 +292,7 @@ public sealed class ToolkitService
 
     public string CleanCaches(IProgress<string>? progress = null)
     {
-        var b = new StringBuilder("CLEANUP RESULTS\r\n"); long deleted = 0;
+        var b = new StringBuilder("KẾT QUẢ DỌN DẸP\r\n"); long deleted = 0;
         var paths = GetCachePaths().ToList();
         for (var index = 0; index < paths.Count; index++)
         {
@@ -300,13 +300,13 @@ public sealed class ToolkitService
             if (!Directory.Exists(path)) continue;
             try { foreach (var f in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories)) try { var len = new FileInfo(f).Length; File.Delete(f); deleted += len; } catch { } 
                 foreach (var d in Directory.EnumerateDirectories(path).OrderByDescending(x => x.Length)) try { Directory.Delete(d, true); } catch { }
-                b.AppendLine("Processed: " + path);
-            } catch (Exception ex) { b.AppendLine($"Skipped {path}: {ex.Message}"); }
+                b.AppendLine("Đã xử lý: " + path);
+            } catch (Exception ex) { b.AppendLine($"Đã bỏ qua {path}: {ex.Message}"); }
             var percent = paths.Count == 0 ? 100 : (index + 1) * 100 / paths.Count;
             progress?.Report($"{percent}|Đang dọn cache ({index + 1}/{paths.Count})...");
         }
         progress?.Report("100|Đã hoàn tất dọn tệp tạm và cache.");
-        b.AppendLine($"Approximate bytes deleted: {deleted:N0}"); Log("Temporary and selected caches cleaned."); return b.ToString();
+        b.AppendLine($"Dung lượng đã giải phóng ước tính: {deleted:N0} byte"); Log("Temporary and selected caches cleaned."); return b.ToString();
     }
     public string SetGameMode()
     {

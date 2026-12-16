@@ -217,7 +217,8 @@ public sealed class ToolkitService
             Path.Combine(local, "D3DSCache"),
             Path.Combine(local, "NVIDIA", "DXCache"),
             Path.Combine(local, "NVIDIA", "GLCache"),
-            Path.Combine(local, "NVIDIA Corporation", "NV_Cache")
+            Path.Combine(local, "NVIDIA Corporation", "NV_Cache"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "NVIDIA Corporation", "NV_Cache")
         };
         var report = new StringBuilder("KẾT QUẢ DỌN CACHE GPU\r\n");
         long deletedBytes = 0;
@@ -1206,8 +1207,8 @@ try {{
         var report = new StringBuilder($"WINDOWS REPAIR REPORT • {DateTime.Now:yyyy-MM-dd HH:mm:ss}\r\n");
         var commands = new[]
         {
-            (Exe: "dism.exe", Args: "/Online /Cleanup-Image /RestoreHealth", Stage: "Step 1/2: DISM is checking and repairing the Windows image. This may take 10–30 minutes or longer."),
-            (Exe: "sfc.exe", Args: "/scannow", Stage: "Step 2/2: SFC is checking protected Windows system files.")
+            (Exe: "dism.exe", Args: "/Online /Cleanup-Image /RestoreHealth", Stage: "Bước 1/2: DISM đang kiểm tra và sửa ảnh Windows. Có thể mất 10–30 phút hoặc lâu hơn."),
+            (Exe: "sfc.exe", Args: "/scannow", Stage: "Bước 2/2: SFC đang kiểm tra các tệp hệ thống được bảo vệ.")
         };
 
         foreach (var command in commands)
@@ -1236,7 +1237,7 @@ try {{
                     if (match.Success && double.TryParse(match.Groups[1].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var pct))
                     {
                         var overall = (int)Math.Clamp(stageIndex * 50 + Math.Round(Math.Clamp(pct, 0, 100) / 2d), 0, 100);
-                        progress?.Report($"{overall}|{command.Exe} is running: {pct:0}%");
+                        progress?.Report($"{overall}|{command.Exe} đang chạy: {pct:0}%");
                     }
                 }
             });

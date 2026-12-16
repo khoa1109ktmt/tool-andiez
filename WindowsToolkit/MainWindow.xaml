@@ -63,15 +63,16 @@
             </Style.Triggers>
         </Style>
         <Style x:Key="NavButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Background" Value="#26364B"/>
-            <Setter Property="Foreground" Value="#E5E7EB"/>
-            <Setter Property="BorderBrush" Value="#26364B"/>
+            <Setter Property="Background" Value="#3B5878"/>
+            <Setter Property="Foreground" Value="#F8FAFC"/>
+            <Setter Property="BorderBrush" Value="#7896B5"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="HorizontalContentAlignment" Value="Left"/>
-            <Setter Property="Padding" Value="11,8"/>
-            <Setter Property="Margin" Value="0,0,0,5"/>
+            <Setter Property="Padding" Value="12,10"/>
+            <Setter Property="Margin" Value="0,0,0,7"/>
+            <Setter Property="MinHeight" Value="48"/>
             <Setter Property="FontSize" Value="12"/>
-            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="IsTabStop" Value="False"/>
             <Setter Property="Template">
@@ -79,21 +80,35 @@
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="NavBorder" Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="7" Padding="{TemplateBinding Padding}"
+                                CornerRadius="9" Padding="{TemplateBinding Padding}"
                                 RenderTransformOrigin="0.5,0.5">
                             <Border.RenderTransform>
                                 <ScaleTransform x:Name="NavPressScale" ScaleX="1" ScaleY="1"/>
                             </Border.RenderTransform>
                             <Grid ClipToBounds="True">
+                                <Border x:Name="NavAccent" Width="4" HorizontalAlignment="Left"
+                                        VerticalAlignment="Stretch" CornerRadius="2"
+                                        Background="#FFF7ED" Opacity="0" Margin="0,4,0,4"/>
                                 <ContentPresenter VerticalAlignment="Center"
-                                                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
+                                                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  Margin="8,0,0,0"/>
                             </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
                             <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Value="Active">
                                 <Setter TargetName="NavBorder" Property="Background" Value="#F59E0B"/>
                                 <Setter TargetName="NavBorder" Property="BorderBrush" Value="#FDBA74"/>
+                                <Setter TargetName="NavAccent" Property="Opacity" Value="1"/>
                             </DataTrigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Value="Normal"/>
+                                    <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
+                                </MultiDataTrigger.Conditions>
+                                <Setter TargetName="NavBorder" Property="Background" Value="#4C6B8F"/>
+                                <Setter TargetName="NavBorder" Property="BorderBrush" Value="#FDBA74"/>
+                                <Setter TargetName="NavAccent" Property="Opacity" Value="0.55"/>
+                            </MultiDataTrigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Trigger.EnterActions>
                                     <BeginStoryboard HandoffBehavior="SnapshotAndReplace">
@@ -342,7 +357,7 @@
             </Grid.ColumnDefinitions>
             <TextBlock Grid.Column="0" Text="Changes to Windows settings require confirmation. Backups are stored in %ProgramData%\WindowsToolkit."
                        Foreground="#64798E" FontSize="10" VerticalAlignment="Center"/>
-            <TextBlock x:Name="VersionText" Grid.Column="1" Text="Version 0.1.0"
+            <TextBlock x:Name="VersionText" Grid.Column="1" Text="Version"
                        Foreground="#536A80" FontSize="10" FontWeight="SemiBold"
                        HorizontalAlignment="Right" VerticalAlignment="Center" Margin="16,0,0,0"/>
         </Grid>

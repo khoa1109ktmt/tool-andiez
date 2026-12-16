@@ -613,6 +613,19 @@ public sealed class ToolkitService
     {
         var report = new StringBuilder($"DISK HEALTH MONITOR • {DateTime.Now:yyyy-MM-dd HH:mm:ss}\r\n");
         report.AppendLine("SMART / STORAGE RELIABILITY");
+        var systemDiskNumber = GetSystemPhysicalDiskNumber();
+        if (systemDiskNumber.HasValue)
+        {
+            var smart = ReadSmartctl(systemDiskNumber.Value);
+            report.AppendLine($"SMARTCTL SYSTEM DISK: PhysicalDrive{systemDiskNumber.Value}");
+            report.AppendLine($"MODEL: {(string.IsNullOrWhiteSpace(smart?.Model) ? "Not reported" : smart.Model)}");
+            report.AppendLine($"SMART STATUS: {smart?.Status ?? "Unavailable"}");
+            report.AppendLine($"SMART HEALTH: {(smart?.Health is double smartHealth ? smartHealth.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "% remaining" : "N/A")}");
+            report.AppendLine($"HEALTH SOURCE: {smart?.Source ?? "smartctl unavailable or drive did not expose usable data"}");
+            report.AppendLine($"TEMPERATURE: {(string.IsNullOrWhiteSpace(smart?.Temperature) ? "Not reported" : smart.Temperature)}");
+            report.AppendLine($"POWER-ON HOURS: {(string.IsNullOrWhiteSpace(smart?.PowerOnHours) ? "Not reported" : smart.PowerOnHours)}");
+        }
+        report.AppendLine();
         report.AppendLine("A health estimate is shown only when Windows exposes a non-zero Wear value (percentage of endurance consumed). It is calculated as 100 - Wear. A reported Wear value of 0 is treated as unavailable because some storage drivers return 0 as an unsupported/default placeholder; this avoids displaying a misleading 100%. A genuinely new drive may therefore show N/A until a trustworthy SMART source is available.");
         report.AppendLine("If the controller, driver or USB/RAID bridge does not expose this value, the percentage is marked unavailable; it is never guessed.\r\n");
 

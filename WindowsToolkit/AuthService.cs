@@ -35,34 +35,53 @@ public sealed class AuthService
         get { try { _ = GetConfiguration(); return true; } catch { return false; } }
     }
 
+    // Supabase publishable keys are designed to be distributed in client applications.
+    // Never place a service_role/secret key in this desktop application.
+    private const string DefaultSupabaseProjectUrl = "https://kqvctscgiszsydcvyjrz.supabase.co";
+    private const string DefaultSupabasePublishableKey = "sb_publishable_3fZsLUvcqQBQtvxvuhjVlg_VQZlJuz7";
+
     private AuthConfiguration GetConfiguration()
     {
+        Directory.CreateDirectory(Path.GetDirectoryName(_configPath)!);
+
         if (!File.Exists(_configPath))
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(_configPath)!);
-            var template = new AuthConfiguration
-            {
-                ProjectUrl = "https://YOUR-PROJECT.supabase.co",
-                PublishableKey = "YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY"
-            };
-            File.WriteAllText(_configPath, JsonSerializer.Serialize(template, new JsonSerializerOptions { WriteIndented = true }));
-        }
+            WriteDefaultConfiguration();
 
         _configuration ??= JsonSerializer.Deserialize<AuthConfiguration>(File.ReadAllText(_configPath), JsonOptions)
             ?? throw new InvalidOperationException("Không đọc được cấu hình Supabase.");
 
-        if (!Uri.TryCreate(_configuration.ProjectUrl, UriKind.Absolute, out var uri) ||
-            uri.Scheme != Uri.UriSchemeHttps ||
-            uri.Host.Contains("YOUR-PROJECT", StringComparison.OrdinalIgnoreCase) ||
+        // Upgrade placeholder files created by earlier builds automatically.
+        if (string.IsNullOrWhiteSpace(_configuration.ProjectUrl) ||
+            _configuration.ProjectUrl.Contains("YOUR-PROJECT", StringComparison.OrdinalIgnoreCase) ||
             string.IsNullOrWhiteSpace(_configuration.PublishableKey) ||
             _configuration.PublishableKey.Contains("YOUR_SUPABASE", StringComparison.OrdinalIgnoreCase))
         {
+            WriteDefaultConfiguration();
+            _configuration = JsonSerializer.Deserialize<AuthConfiguration>(File.ReadAllText(_configPath), JsonOptions)
+                ?? throw new InvalidOperationException("Không đọc được cấu hình Supabase.");
+        }
+
+        if (!Uri.TryCreate(_configuration.ProjectUrl, UriKind.Absolute, out var uri) ||
+            uri.Scheme != Uri.UriSchemeHttps ||
+            string.IsNullOrWhiteSpace(_configuration.PublishableKey))
+        {
             throw new InvalidOperationException(
-                "Windows Toolkit chưa được cấu hình máy chủ đăng nhập. Hãy điền Project URL và Publishable/anon key trong file:\r\n" + _configPath);
+                "Cấu hình máy chủ đăng nhập không hợp lệ. Vui lòng kiểm tra file:\\r\\n" + _configPath);
         }
 
         _configuration.ProjectUrl = uri.ToString().TrimEnd('/');
         return _configuration;
+    }
+
+    private void WriteDefaultConfiguration()
+    {
+        var configuration = new AuthConfiguration
+        {
+            ProjectUrl = DefaultSupabaseProjectUrl,
+            PublishableKey = DefaultSupabasePublishableKey
+        };
+        File.WriteAllText(_configPath,
+            JsonSerializer.Serialize(configuration, new JsonSerializerOptions { WriteIndented = true }));
     }
 
     public async Task<AuthProfile?> TryRestoreSessionAsync(IProgress<AuthProgress>? progress = null)

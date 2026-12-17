@@ -24,51 +24,108 @@ public sealed class CircularGauge : FrameworkElement
     public double StrokeThickness { get => (double)GetValue(StrokeThicknessProperty); set => SetValue(StrokeThicknessProperty, value); }
     public string Accent { get => (string)GetValue(AccentProperty); set => SetValue(AccentProperty, value); }
 
-    protected override Size MeasureOverride(Size availableSize) => new(GaugeSize, GaugeSize + (string.IsNullOrWhiteSpace(SecondaryText) ? 43 : 59));
+    protected override Size MeasureOverride(Size availableSize) =>
+        new(GaugeSize, GaugeSize + (string.IsNullOrWhiteSpace(SecondaryText) ? 43 : 59));
 
     protected override void OnRender(DrawingContext dc)
     {
         base.OnRender(dc);
-        var size = Math.Min(GaugeSize, Math.Min(ActualWidth, GaugeSize));
-        var center = new Point(ActualWidth / 2, size / 2 + 2);
+
+        // Use the gauge's own fixed drawing area instead of the width supplied by
+        // its parent Button/ContentPresenter. This keeps all four gauges aligned
+        // to the exact same horizontal center.
+        var size = Math.Min(GaugeSize, ActualWidth);
+        if (size <= 0 || double.IsNaN(size))
+            return;
+
+        var centerX = ActualWidth / 2;
+        var centerY = size / 2 + 2;
+        var center = new Point(centerX, centerY);
         var radius = Math.Max(5, size / 2 - StrokeThickness - 2);
         var penWidth = StrokeThickness;
-        var trackPen = new Pen(new SolidColorBrush(Color.FromRgb(48, 64, 86)), penWidth);
-        trackPen.StartLineCap = trackPen.EndLineCap = PenLineCap.Round;
+        var trackPen = new Pen(new SolidColorBrush(Color.FromRgb(48, 64, 86)), penWidth)
+        {
+            StartLineCap = PenLineCap.Round,
+            EndLineCap = PenLineCap.Round
+        };
         dc.DrawEllipse(null, trackPen, center, radius, radius);
 
         if (!double.IsNaN(Percent) && !double.IsInfinity(Percent))
         {
-            var angle = Math.Clamp(Percent, 0, 100) / 100d * 359.9 - 90;
+            var clampedPercent = Math.Clamp(Percent, 0, 100);
+            var angle = clampedPercent / 100d * 359.9 - 90;
             var end = new Point(center.X + radius * Math.Cos(angle * Math.PI / 180), center.Y + radius * Math.Sin(angle * Math.PI / 180));
             var geometry = new StreamGeometry();
             using (var ctx = geometry.Open())
             {
                 ctx.BeginFigure(new Point(center.X, center.Y - radius), false, false);
-                ctx.ArcTo(end, new Size(radius, radius), 0, Percent > 50, SweepDirection.Clockwise, true, false);
+                ctx.ArcTo(end, new Size(radius, radius), 0, clampedPercent > 50, SweepDirection.Clockwise, true, false);
             }
+
             var accentColor = (Color)ColorConverter.ConvertFromString(Accent);
-            var arcPen = new Pen(new SolidColorBrush(accentColor), penWidth) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+            var arcPen = new Pen(new SolidColorBrush(accentColor), penWidth)
+            {
+                StartLineCap = PenLineCap.Round,
+                EndLineCap = PenLineCap.Round
+            };
             dc.DrawGeometry(null, arcPen, geometry);
         }
 
-        var label = new FormattedText(Label.ToUpperInvariant(), CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-            new Typeface("Segoe UI Semibold"), size < 110 ? 9 : 12, new SolidColorBrush(Color.FromRgb(245, 158, 11)), VisualTreeHelper.GetDpi(this).PixelsPerDip);
-        dc.DrawText(label, new Point(center.X - label.Width / 2, center.Y - (size < 110 ? 13 : 19)));
-        var value = new FormattedText(ValueText, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-            new Typeface("Segoe UI Bold"), size < 110 ? 17 : 30, Brushes.White, VisualTreeHelper.GetDpi(this).PixelsPerDip);
-        dc.DrawText(value, new Point(center.X - value.Width / 2, center.Y + 1));
+        var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        var compact = size < 110;
+        var textWidth = Math.Max(20, Math.Min(GaugeSize, ActualWidth) - 12);
+
+        DrawCenteredText(dc, Label.ToUpperInvariant(), centerX, centerY - (compact ? 13 : 19),
+            compact ? 9 : 12, new SolidColorBrush(Color.FromRgb(245, 158, 11)),
+            new Typeface("Segoe UI Semibold"), textWidth, dpi);
+
+        DrawCenteredText(dc, ValueText, centerX, centerY + 1,
+            compact ? 17 : 30, Brushes.White,
+            new Typeface("Segoe UI Bold"), textWidth, dpi);
+
         if (!string.IsNullOrWhiteSpace(SecondaryText))
         {
-            var secondary = new FormattedText(SecondaryText, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-                new Typeface("Segoe UI Semibold"), size < 110 ? 8 : 10, new SolidColorBrush(Color.FromRgb(245, 158, 11)), VisualTreeHelper.GetDpi(this).PixelsPerDip)
-            { MaxTextWidth = GaugeSize + 24, Trimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Center };
-            dc.DrawText(secondary, new Point(center.X - secondary.Width / 2, size + 9));
+            DrawCenteredText(dc, SecondaryText, centerX, size + 9,
+                compact ? 8 : 10, new SolidColorBrush(Color.FromRgb(245, 158, 11)),
+                new Typeface("Segoe UI Semibold"), GaugeSize, dpi);
         }
 
-        var detail = new FormattedText(DetailText, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-            new Typeface("Segoe UI"), size < 110 ? 8 : 10, new SolidColorBrush(Color.FromRgb(169, 185, 204)), VisualTreeHelper.GetDpi(this).PixelsPerDip)
-        { MaxTextWidth = GaugeSize + 24, Trimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Center };
-        dc.DrawText(detail, new Point(center.X - detail.Width / 2, size + (string.IsNullOrWhiteSpace(SecondaryText) ? 9 : 25)));
+        DrawCenteredText(dc, DetailText, centerX,
+            size + (string.IsNullOrWhiteSpace(SecondaryText) ? 9 : 25),
+            compact ? 8 : 10, new SolidColorBrush(Color.FromRgb(169, 185, 204)),
+            new Typeface("Segoe UI"), GaugeSize, dpi);
+    }
+
+    private static void DrawCenteredText(
+        DrawingContext dc,
+        string text,
+        double centerX,
+        double top,
+        double fontSize,
+        Brush brush,
+        Typeface typeface,
+        double maxWidth,
+        double pixelsPerDip)
+    {
+        if (string.IsNullOrEmpty(text) || maxWidth <= 0)
+            return;
+
+        var formatted = new FormattedText(
+            text,
+            CultureInfo.CurrentUICulture,
+            FlowDirection.LeftToRight,
+            typeface,
+            fontSize,
+            brush,
+            pixelsPerDip)
+        {
+            MaxTextWidth = maxWidth,
+            TextAlignment = TextAlignment.Center,
+            Trimming = TextTrimming.CharacterEllipsis
+        };
+
+        // FormattedText is laid out in a known-width box, then that box is
+        // positioned around the actual center point.
+        dc.DrawText(formatted, new Point(centerX - maxWidth / 2, top));
     }
 }

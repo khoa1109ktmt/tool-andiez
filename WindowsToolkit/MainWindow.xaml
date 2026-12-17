@@ -6,13 +6,13 @@
         WindowStartupLocation="CenterScreen" Background="{StaticResource AppBackground}"
         Foreground="#E5E7EB" FontFamily="Segoe UI">
     <Window.Resources>
-        <SolidColorBrush x:Key="PanelGradient" Color="#111827"/>
-        <SolidColorBrush x:Key="PanelSoftGradient" Color="#111827"/>
-        <SolidColorBrush x:Key="ButtonGradient" Color="#111827"/>
-        <SolidColorBrush x:Key="ButtonHoverGradient" Color="#1B2638"/>
-        <SolidColorBrush x:Key="ContentGradient" Color="#111827"/>
-        <SolidColorBrush x:Key="Panel" Color="#202329"/>
-        <SolidColorBrush x:Key="PanelSoft" Color="#292D35"/>
+        <SolidColorBrush x:Key="PanelGradient" Color="#1D2D45"/>
+        <SolidColorBrush x:Key="PanelSoftGradient" Color="#22334D"/>
+        <SolidColorBrush x:Key="ButtonGradient" Color="#263750"/>
+        <SolidColorBrush x:Key="ButtonHoverGradient" Color="#344B68"/>
+        <SolidColorBrush x:Key="ContentGradient" Color="#1D2D45"/>
+        <SolidColorBrush x:Key="Panel" Color="#263750"/>
+        <SolidColorBrush x:Key="PanelSoft" Color="#30435D"/>
         <SolidColorBrush x:Key="TextMuted" Color="#9CA3AF"/>
         <SolidColorBrush x:Key="Accent" Color="#F59E0B"/>
         <Style TargetType="Button">
@@ -268,7 +268,10 @@
                 </StackPanel>
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock x:Name="AdminLabel" Text="Đã đăng nhập" Foreground="#9CA3AF" FontSize="10" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                <StackPanel Orientation="Vertical" VerticalAlignment="Center" Margin="0,0,14,0">
+                    <TextBlock Text="Welcome" Foreground="#F59E0B" FontSize="11" FontWeight="Bold" HorizontalAlignment="Right" Margin="0,0,0,3"/>
+                    <TextBlock x:Name="AdminLabel" Text="Đã đăng nhập" Foreground="#E2E8F0" FontSize="10" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+                </StackPanel>
                 <Button x:Name="LogoutButton" Content="Đăng xuất" Click="Logout_Click" Padding="12,7" Margin="0" FontSize="10"/>
             </StackPanel>
         </Grid>
@@ -281,14 +284,14 @@
             </Grid.ColumnDefinitions>
 
             <!-- Navigation -->
-            <Border Grid.Column="0" Background="#0D1422" BorderBrush="#263246" BorderThickness="1" CornerRadius="15" Padding="10" Margin="0,0,12,0">
+            <Border Grid.Column="0" Background="#17243A" BorderBrush="#344761" BorderThickness="1" CornerRadius="15" Padding="10" Margin="0,0,12,0">
                 <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <StackPanel Grid.Row="0" Margin="6,5,6,12">
                         <TextBlock Text="MENU CHÍNH" Foreground="#F59E0B" FontSize="10" FontWeight="Bold"/>
                         <TextBlock Text="Công cụ hệ thống" Foreground="#F8FAFC" FontSize="18" FontWeight="Bold" Margin="0,4,0,0"/>
                     </StackPanel>
-                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel>
                             <Button x:Name="DashboardNavButton" Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Dashboard_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE80F;" FontFamily="Segoe MDL2 Assets" FontSize="16" Width="28"/><TextBlock Text="Dashboard" VerticalAlignment="Center"/></StackPanel></Button>
                             <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Services_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="16" Width="28"/><TextBlock Text="Quản lý dịch vụ" VerticalAlignment="Center"/></StackPanel></Button>

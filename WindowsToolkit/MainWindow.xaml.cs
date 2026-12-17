@@ -200,7 +200,7 @@ public partial class MainWindow : Window
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
         });
 
-        DashboardMeters.Visibility = Visibility.Collapsed; MiniMetricsPanel.Visibility = Visibility.Visible;
+        DashboardMeters.Visibility = Visibility.Collapsed; ToolsCenterPanel.Visibility = Visibility.Collapsed; MiniMetricsPanel.Visibility = Visibility.Visible;
         ActionPanel.Children.Clear(); ProgressPanel.Visibility = Visibility.Collapsed; CrackUninstallPanel.Visibility = Visibility.Collapsed;
         UpdateInstallButton.Visibility = Visibility.Collapsed;
         UpdateInstallButton.IsEnabled = false;
@@ -289,10 +289,32 @@ public partial class MainWindow : Window
         };
         ActionPanel.Children.Add(b);
     }
+    private void OpenToolLink_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button || button.Tag is not string link ||
+            !Uri.TryCreate(link, UriKind.Absolute, out var uri) ||
+            uri.Scheme != Uri.UriSchemeHttps)
+        {
+            ShowOutput("Không thể mở liên kết tải xuống không hợp lệ.");
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+            StatusText.Text = "Đã mở trang tải chính thức trong trình duyệt.";
+        }
+        catch (Exception ex)
+        {
+            ShowOutput("KHÔNG THỂ MỞ TRANG TẢI\r\n" + ex.Message);
+        }
+    }
+
     private void ShowDashboard()
     {
         SetPage("Tổng quan", "Theo dõi RAM, CPU, GPU và tình trạng SSD theo thời gian thực.", "Chọn một đồng hồ để mở chức năng tương ứng. Tối ưu RAM luôn hỏi trước khi đóng ứng dụng; CPU/GPU chỉ kiểm tra; ổ SSD dùng công cụ tối ưu phù hợp của Windows.");
         DashboardMeters.Visibility = Visibility.Visible;
+        ToolsCenterPanel.Visibility = Visibility.Visible;
         MiniMetricsPanel.Visibility = Visibility.Collapsed;
         ActionPanel.Children.Clear();
         ProcessGrid.Visibility = Visibility.Collapsed;
@@ -409,18 +431,16 @@ public partial class MainWindow : Window
     private void RefreshDashboard()
     {
         var m = _tools.GetMemory();
-        UpdateGauge(MiniRamGauge, m.Percent, $"{m.Percent:0}%", $"{m.UsedGb:0.0}/{m.TotalGb:0.0} GB");
+        SetMiniIndicator(MiniRamDot, MiniRamValue, $"{m.Percent:0}%", true);
         UpdateGauge(MainRamGauge, m.Percent, $"{m.Percent:0}%", $"{m.UsedGb:0.0} / {m.TotalGb:0.0} GB used");
         var cpu = _tools.GetCpuLoad();
-        UpdateGauge(MiniCpuGauge, cpu, $"{cpu:0}%", string.Empty);
+        SetMiniIndicator(MiniCpuDot, MiniCpuValue, $"{cpu:0}%", true);
         UpdateGauge(MainCpuGauge, cpu, $"{cpu:0}%", string.Empty);
         MainCpuGauge.SecondaryText = _tools.GetCpuName();
-        MiniCpuGauge.SecondaryText = _tools.GetCpuName();
-        UpdateGauge(MiniSsdGauge, _cachedDiskSnapshot.HealthAvailable ? _cachedDiskSnapshot.Health : double.NaN, _cachedDiskSnapshot.ValueText, _cachedDiskSnapshot.Detail);
+        SetMiniIndicator(MiniSsdDot, MiniSsdValue, _cachedDiskSnapshot.HealthAvailable ? _cachedDiskSnapshot.ValueText : "N/A", _cachedDiskSnapshot.HealthAvailable);
         UpdateGauge(MainSsdGauge, _cachedDiskSnapshot.HealthAvailable ? _cachedDiskSnapshot.Health : double.NaN, _cachedDiskSnapshot.ValueText, _cachedDiskSnapshot.Detail);
-        ApplyDiskGaugeText(MiniSsdGauge, _cachedDiskSnapshot.Detail);
         ApplyDiskGaugeText(MainSsdGauge, _cachedDiskSnapshot.Detail);
-        MiniSsdGauge.Label = MainSsdGauge.Label = _cachedDiskSnapshot.Label + " HEALTH";
+        MainSsdGauge.Label = _cachedDiskSnapshot.Label + " HEALTH";
         ProcessGrid.Visibility = Visibility.Collapsed;
         StatusText.Text = "Đã cập nhật • " + DateTime.Now.ToString("HH:mm:ss");
     }
@@ -429,6 +449,12 @@ public partial class MainWindow : Window
         gauge.Percent = Math.Clamp(percent, 0, 100);
         gauge.ValueText = value;
         gauge.DetailText = detail;
+    }
+
+    private static void SetMiniIndicator(System.Windows.Shapes.Ellipse indicator, TextBlock valueText, string value, bool available)
+    {
+        valueText.Text = value;
+        indicator.Opacity = available ? 1.0 : 0.28;
     }
 
     private static void ApplyDiskGaugeText(CircularGauge gauge, string detail)
@@ -462,24 +488,21 @@ public partial class MainWindow : Window
                 return (memory, cpu, cpuTemperature, gpu, disk);
             });
             var m = snapshot.memory;
-            UpdateGauge(MiniRamGauge, m.Percent, $"{m.Percent:0}%", $"{m.UsedGb:0.0}/{m.TotalGb:0.0} GB");
+            SetMiniIndicator(MiniRamDot, MiniRamValue, $"{m.Percent:0}%", true);
             UpdateGauge(MainRamGauge, m.Percent, $"{m.Percent:0}%", $"{m.UsedGb:0.0} / {m.TotalGb:0.0} GB used");
-            UpdateGauge(MiniCpuGauge, snapshot.cpu, $"{snapshot.cpu:0}%", string.Empty);
+            SetMiniIndicator(MiniCpuDot, MiniCpuValue, $"{snapshot.cpu:0}%", true);
             UpdateGauge(MainCpuGauge, snapshot.cpu, $"{snapshot.cpu:0}%", string.Empty);
             MainCpuGauge.SecondaryText = _tools.GetCpuName();
-            MiniCpuGauge.SecondaryText = _tools.GetCpuName();
             var gpu = snapshot.gpu;
             _cachedDiskSnapshot = snapshot.disk;
             _lastDiskSnapshotAt = DateTime.UtcNow;
             var disk = snapshot.disk;
-            UpdateGauge(MiniSsdGauge, disk.HealthAvailable ? disk.Health : double.NaN, disk.ValueText, disk.Detail);
+            SetMiniIndicator(MiniSsdDot, MiniSsdValue, disk.HealthAvailable ? disk.ValueText : "N/A", disk.HealthAvailable);
             UpdateGauge(MainSsdGauge, disk.HealthAvailable ? disk.Health : double.NaN, disk.ValueText, disk.Detail);
-            ApplyDiskGaugeText(MiniSsdGauge, disk.Detail);
             ApplyDiskGaugeText(MainSsdGauge, disk.Detail);
-            MiniSsdGauge.Label = MainSsdGauge.Label = disk.Label + " HEALTH";
+            MainSsdGauge.Label = disk.Label + " HEALTH";
             var gpuText = gpu.Available ? $"{gpu.Usage:0}%" : "N/A";
-            UpdateGauge(MiniGpuGauge, gpu.Available ? gpu.Usage : double.NaN, gpuText, string.Empty);
-            MiniGpuGauge.SecondaryText = gpu.Name;
+            SetMiniIndicator(MiniGpuDot, MiniGpuValue, gpuText, gpu.Available);
             UpdateGauge(MainGpuGauge, gpu.Available ? gpu.Usage : double.NaN, gpuText, string.Empty);
             MainGpuGauge.SecondaryText = gpu.Name;
             if (PageTitle.Text == "Dashboard & RAM")

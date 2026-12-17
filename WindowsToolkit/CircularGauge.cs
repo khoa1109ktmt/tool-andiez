@@ -58,17 +58,17 @@ public sealed class CircularGauge : FrameworkElement
         var value = new FormattedText(ValueText, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
             new Typeface("Segoe UI Bold"), size < 110 ? 17 : 30, Brushes.White, VisualTreeHelper.GetDpi(this).PixelsPerDip);
         dc.DrawText(value, new Point(center.X - value.Width / 2, center.Y + 1));
-        var detail = new FormattedText(DetailText, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-            new Typeface("Segoe UI"), size < 110 ? 8 : 10, new SolidColorBrush(Color.FromRgb(169, 185, 204)), VisualTreeHelper.GetDpi(this).PixelsPerDip)
-        { MaxTextWidth = GaugeSize + 24, Trimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Center };
-        dc.DrawText(detail, new Point(center.X - detail.Width / 2, size + 9));
-
         if (!string.IsNullOrWhiteSpace(SecondaryText))
         {
             var secondary = new FormattedText(SecondaryText, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
                 new Typeface("Segoe UI Semibold"), size < 110 ? 8 : 10, new SolidColorBrush(Color.FromRgb(245, 158, 11)), VisualTreeHelper.GetDpi(this).PixelsPerDip)
             { MaxTextWidth = GaugeSize + 24, Trimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Center };
-            dc.DrawText(secondary, new Point(center.X - secondary.Width / 2, size + 25));
+            dc.DrawText(secondary, new Point(center.X - secondary.Width / 2, size + 9));
         }
+
+        var detail = new FormattedText(DetailText, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+            new Typeface("Segoe UI"), size < 110 ? 8 : 10, new SolidColorBrush(Color.FromRgb(169, 185, 204)), VisualTreeHelper.GetDpi(this).PixelsPerDip)
+        { MaxTextWidth = GaugeSize + 24, Trimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Center };
+        dc.DrawText(detail, new Point(center.X - detail.Width / 2, size + (string.IsNullOrWhiteSpace(SecondaryText) ? 9 : 25)));
     }
 }

@@ -1,4 +1,5 @@
 using System.Windows;
+using Application = System.Windows.Application;
 using System.Windows.Threading;
 
 namespace WindowsToolkit;

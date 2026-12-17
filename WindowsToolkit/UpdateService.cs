@@ -3,7 +3,6 @@ using System.IO;
 using System.Net.Http;
 using System.Reflection;
 using System.Security.Cryptography;
-using System.Text.Json;
 
 namespace WindowsToolkit;
 
@@ -11,8 +10,6 @@ public sealed record UpdateCheckResult(string CurrentVersion, string LatestVersi
 
 public sealed class UpdateService
 {
-    private const string LatestChecksumUrl = "https://github.com/khoa1109ktmt/tool-andiez/releases/latest/download/WindowsToolkit.sha256";
-    private const string LatestExecutableUrl = "https://github.com/khoa1109ktmt/tool-andiez/releases/latest/download/WindowsToolkit.exe";
     private static readonly HttpClient Http = CreateClient();
 
     private static HttpClient CreateClient()
@@ -25,70 +22,59 @@ public sealed class UpdateService
 
     public async Task<UpdateCheckResult> CheckAsync()
     {
-        // Read release metadata directly. Do not infer the version from a download URL:
-        // HttpClient follows GitHub's redirects to the asset CDN, which hides the tag.
-        using var request = new HttpRequestMessage(HttpMethod.Get,
-            "https://api.github.com/repos/khoa1109ktmt/tool-andiez/releases/latest");
-        request.Headers.Accept.ParseAdd("application/vnd.github+json");
-        using var releaseResponse = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
-        releaseResponse.EnsureSuccessStatusCode();
-
-        await using var releaseStream = await releaseResponse.Content.ReadAsStreamAsync();
-        using var release = await JsonDocument.ParseAsync(releaseStream);
-        var root = release.RootElement;
-
-        var tag = root.TryGetProperty("tag_name", out var tagElement)
-            ? tagElement.GetString()
-            : null;
-        if (string.IsNullOrWhiteSpace(tag))
-            throw new InvalidOperationException("GitHub Release không có tag phiên bản hợp lệ.");
-
-        if (!root.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array)
-            throw new InvalidOperationException("GitHub Release không chứa danh sách tệp cập nhật.");
-
-        string? FindAssetUrl(string fileName)
+        // Avoid the GitHub REST API here. Anonymous API requests can be rate-limited
+        // and return HTTP 403 even while the public release and its assets are available.
+        // The public /releases/latest page redirects to the latest published tag.
+        var releasePage = new Uri("https://github.com/khoa1109ktmt/tool-andiez/releases/latest");
+        using var releaseResponse = await Http.GetAsync(releasePage, HttpCompletionOption.ResponseHeadersRead);
+        if (!releaseResponse.IsSuccessStatusCode)
         {
-            foreach (var asset in assets.EnumerateArray())
-            {
-                if (asset.TryGetProperty("name", out var name) &&
-                    string.Equals(name.GetString(), fileName, StringComparison.OrdinalIgnoreCase) &&
-                    asset.TryGetProperty("browser_download_url", out var url))
-                {
-                    var value = url.GetString();
-                    if (Uri.TryCreate(value, UriKind.Absolute, out var parsed) &&
-                        parsed.Scheme == Uri.UriSchemeHttps &&
-                        parsed.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase))
-                        return value;
-                }
-            }
-            return null;
+            throw new HttpRequestException(
+                $"GitHub không cho phép kiểm tra bản cập nhật (HTTP {(int)releaseResponse.StatusCode} - {releaseResponse.StatusCode}). Vui lòng thử lại sau.",
+                null,
+                releaseResponse.StatusCode);
         }
 
-        var checksumUrl = FindAssetUrl("WindowsToolkit.sha256")
-            ?? throw new InvalidOperationException("Bản phát hành mới nhất thiếu tệp WindowsToolkit.sha256.");
-        var executableUrl = FindAssetUrl("WindowsToolkit.exe")
-            ?? throw new InvalidOperationException("Bản phát hành mới nhất thiếu WindowsToolkit.exe.");
+        var finalUri = releaseResponse.RequestMessage?.RequestUri ?? releasePage;
+        var pathSegments = finalUri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (pathSegments.Length < 2 ||
+            !string.Equals(pathSegments[^2], "tag", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                "Không xác định được phiên bản phát hành mới nhất từ trang GitHub Releases.");
+        }
+
+        var tag = Uri.UnescapeDataString(pathSegments[^1]);
+        var latest = tag.TrimStart('v', 'V');
+        if (!Version.TryParse(latest, out var latestVersion))
+            throw new InvalidOperationException($"Tag phiên bản GitHub không hợp lệ: {tag}");
+
+        // Pin both assets to the exact tag discovered above so the EXE and checksum
+        // can never come from different releases during a rollout.
+        var encodedTag = Uri.EscapeDataString(tag);
+        var checksumUrl = $"https://github.com/khoa1109ktmt/tool-andiez/releases/download/{encodedTag}/WindowsToolkit.sha256";
+        var executableUrl = $"https://github.com/khoa1109ktmt/tool-andiez/releases/download/{encodedTag}/WindowsToolkit.exe";
 
         using var checksumResponse = await Http.GetAsync(checksumUrl, HttpCompletionOption.ResponseHeadersRead);
-        checksumResponse.EnsureSuccessStatusCode();
+        if (!checksumResponse.IsSuccessStatusCode)
+        {
+            throw new HttpRequestException(
+                $"Không tải được mã kiểm tra bản cập nhật (HTTP {(int)checksumResponse.StatusCode} - {checksumResponse.StatusCode}).",
+                null,
+                checksumResponse.StatusCode);
+        }
+
         var digest = (await checksumResponse.Content.ReadAsStringAsync()).Trim();
         if (digest.Length != 64 || !digest.All(Uri.IsHexDigit))
             throw new InvalidOperationException("Tệp SHA-256 của bản phát hành không hợp lệ. Đã hủy cập nhật để bảo đảm an toàn.");
 
         var current = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.1.0";
-        var latest = tag.TrimStart('v', 'V');
-        if (!Version.TryParse(latest, out var latestVersion))
-            throw new InvalidOperationException($"Tag phiên bản GitHub không hợp lệ: {tag}");
-
         var currentVersion = Version.TryParse(current, out var parsedCurrent)
             ? parsedCurrent
             : new Version(0, 0, 0);
         var available = latestVersion > currentVersion;
 
-        var notes = root.TryGetProperty("body", out var body)
-            ? body.GetString() ?? "Bản cập nhật Windows Toolkit mới nhất."
-            : "Bản cập nhật Windows Toolkit mới nhất.";
-
+        var notes = "Bản cập nhật Windows Toolkit mới nhất.";
         return new UpdateCheckResult(current, latest, available, executableUrl, digest.ToLowerInvariant(), notes);
     }
 

@@ -200,7 +200,7 @@ public partial class MainWindow : Window
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
         });
 
-        DashboardMeters.Visibility = Visibility.Collapsed; MiniMetricsPanel.Visibility = Visibility.Visible;
+        DashboardMeters.Visibility = Visibility.Collapsed; ToolsCenterPanel.Visibility = Visibility.Collapsed; MiniMetricsPanel.Visibility = Visibility.Visible;
         ActionPanel.Children.Clear(); ProgressPanel.Visibility = Visibility.Collapsed; CrackUninstallPanel.Visibility = Visibility.Collapsed;
         UpdateInstallButton.Visibility = Visibility.Collapsed;
         UpdateInstallButton.IsEnabled = false;
@@ -289,10 +289,32 @@ public partial class MainWindow : Window
         };
         ActionPanel.Children.Add(b);
     }
+    private void OpenToolLink_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button || button.Tag is not string link ||
+            !Uri.TryCreate(link, UriKind.Absolute, out var uri) ||
+            uri.Scheme != Uri.UriSchemeHttps)
+        {
+            ShowOutput("Không thể mở liên kết tải xuống không hợp lệ.");
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+            StatusText.Text = "Đã mở trang tải chính thức trong trình duyệt.";
+        }
+        catch (Exception ex)
+        {
+            ShowOutput("KHÔNG THỂ MỞ TRANG TẢI\r\n" + ex.Message);
+        }
+    }
+
     private void ShowDashboard()
     {
         SetPage("Tổng quan", "Theo dõi RAM, CPU, GPU và tình trạng SSD theo thời gian thực.", "Chọn một đồng hồ để mở chức năng tương ứng. Tối ưu RAM luôn hỏi trước khi đóng ứng dụng; CPU/GPU chỉ kiểm tra; ổ SSD dùng công cụ tối ưu phù hợp của Windows.");
         DashboardMeters.Visibility = Visibility.Visible;
+        ToolsCenterPanel.Visibility = Visibility.Visible;
         MiniMetricsPanel.Visibility = Visibility.Collapsed;
         ActionPanel.Children.Clear();
         ProcessGrid.Visibility = Visibility.Collapsed;

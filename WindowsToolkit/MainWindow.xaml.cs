@@ -5,6 +5,7 @@ using System.Net.Sockets;
 using System.Security.Principal;
 using System.Reflection;
 using System.Windows;
+using Application = System.Windows.Application;
 using System.Windows.Controls;
 using Microsoft.Win32;
 using System.Text.RegularExpressions;

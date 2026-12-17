@@ -265,18 +265,25 @@ public sealed class ToolkitService
 
                 foreach (var child in children)
                 {
+                    string? discoveredCache = null;
+                    string? nextDirectory = null;
                     try
                     {
                         var info = new DirectoryInfo(child);
                         if ((info.Attributes & FileAttributes.ReparsePoint) != 0) continue;
                         if (cacheFolderNames.Contains(info.Name))
-                        {
-                            if (seen.Add(info.FullName)) yield return info.FullName;
-                            continue;
-                        }
-                        pending.Push((info.FullName, current.Depth + 1));
+                            discoveredCache = info.FullName;
+                        else
+                            nextDirectory = info.FullName;
                     }
                     catch { }
+
+                    if (discoveredCache is not null)
+                    {
+                        if (seen.Add(discoveredCache)) yield return discoveredCache;
+                    }
+                    else if (nextDirectory is not null)
+                        pending.Push((nextDirectory, current.Depth + 1));
                 }
             }
         }

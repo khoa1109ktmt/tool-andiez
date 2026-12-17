@@ -36,6 +36,9 @@ public partial class MainWindow : Window
     private string? _latestUpdateVersion;
     private readonly System.Windows.Forms.NotifyIcon _trayIcon;
     private bool _allowClose;
+    private long _lastNetworkReceivedBytes;
+    private long _lastNetworkSentBytes;
+    private DateTime _lastNetworkSampleAt = DateTime.MinValue;
 
     private (bool HealthAvailable, double Health, string ValueText, string Detail, string Label) _cachedDiskSnapshot = (false, double.NaN, "—", "Đang đọc ổ đĩa...", "SSD");
 
@@ -431,13 +434,18 @@ public partial class MainWindow : Window
     private void RefreshDashboard()
     {
         var m = _tools.GetMemory();
-        SetMiniIndicator(MiniRamDot, MiniRamValue, $"{m.Percent:0}%", true);
+        SetMiniIndicator(MiniRamDot, MiniRamValue, $"{m.TotalGb:0.#} GB • {m.Percent:0}%", true);
         UpdateGauge(MainRamGauge, m.Percent, $"{m.Percent:0}%", $"{m.UsedGb:0.0} / {m.TotalGb:0.0} GB used");
         var cpu = _tools.GetCpuLoad();
-        SetMiniIndicator(MiniCpuDot, MiniCpuValue, $"{cpu:0}%", true);
+        var cpuName = _tools.GetCpuName();
+        SetMiniIndicator(MiniCpuDot, MiniCpuValue, $"{ShortHardwareName(cpuName)} • {cpu:0}%", true);
         UpdateGauge(MainCpuGauge, cpu, $"{cpu:0}%", string.Empty);
-        MainCpuGauge.SecondaryText = _tools.GetCpuName();
-        SetMiniIndicator(MiniSsdDot, MiniSsdValue, _cachedDiskSnapshot.HealthAvailable ? _cachedDiskSnapshot.ValueText : "N/A", _cachedDiskSnapshot.HealthAvailable);
+        MainCpuGauge.SecondaryText = cpuName;
+        var gpuInfo = ReadNvidiaTelemetry();
+        SetMiniIndicator(MiniGpuDot, MiniGpuValue, gpuInfo.Available ? $"{ShortHardwareName(gpuInfo.Name)} • {gpuInfo.Usage:0}%" : "GPU: N/A", gpuInfo.Available);
+        UpdateGauge(MainGpuGauge, gpuInfo.Available ? gpuInfo.Usage : double.NaN, gpuInfo.Available ? $"{gpuInfo.Usage:0}%" : "N/A", string.Empty);
+        MainGpuGauge.SecondaryText = gpuInfo.Name;
+        SetMiniIndicator(MiniSsdDot, MiniSsdValue, BuildDiskMiniText(_cachedDiskSnapshot), _cachedDiskSnapshot.HealthAvailable);
         UpdateGauge(MainSsdGauge, _cachedDiskSnapshot.HealthAvailable ? _cachedDiskSnapshot.Health : double.NaN, _cachedDiskSnapshot.ValueText, _cachedDiskSnapshot.Detail);
         ApplyDiskGaugeText(MainSsdGauge, _cachedDiskSnapshot.Detail);
         MainSsdGauge.Label = _cachedDiskSnapshot.Label + " HEALTH";
@@ -455,6 +463,62 @@ public partial class MainWindow : Window
     {
         valueText.Text = value;
         indicator.Opacity = available ? 1.0 : 0.28;
+    }
+
+    private static string ShortHardwareName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return "N/A";
+        var normalized = Regex.Replace(name.Trim(), @"\s+", " ");
+        return normalized.Length <= 23 ? normalized : normalized[..22] + "…";
+    }
+
+    private static string BuildDiskMiniText((bool HealthAvailable, double Health, string ValueText, string Detail, string Label) disk)
+    {
+        var model = disk.Detail.Split(" • ", 2, StringSplitOptions.None)[0];
+        if (string.IsNullOrWhiteSpace(model)) model = disk.Label;
+        var health = disk.HealthAvailable ? disk.ValueText : "N/A";
+        return $"{ShortHardwareName(model)} • {health}";
+    }
+
+    private void RefreshNetworkSpeed()
+    {
+        try
+        {
+            long received = 0, sent = 0;
+            foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (adapter.OperationalStatus != OperationalStatus.Up || adapter.NetworkInterfaceType == NetworkInterfaceType.Loopback)
+                    continue;
+                try
+                {
+                    var stats = adapter.GetIPv4Statistics();
+                    received += stats.BytesReceived;
+                    sent += stats.BytesSent;
+                }
+                catch { /* Ignore adapters that do not expose IPv4 counters. */ }
+            }
+
+            var now = DateTime.UtcNow;
+            if (_lastNetworkSampleAt != DateTime.MinValue)
+            {
+                var seconds = (now - _lastNetworkSampleAt).TotalSeconds;
+                if (seconds > 0)
+                {
+                    var downMbps = Math.Max(0, (received - _lastNetworkReceivedBytes) * 8d / seconds / 1_000_000d);
+                    var upMbps = Math.Max(0, (sent - _lastNetworkSentBytes) * 8d / seconds / 1_000_000d);
+                    NetworkDownloadText.Text = $"{downMbps:0.00} Mbps";
+                    NetworkUploadText.Text = $"{upMbps:0.00} Mbps";
+                }
+            }
+            _lastNetworkReceivedBytes = received;
+            _lastNetworkSentBytes = sent;
+            _lastNetworkSampleAt = now;
+        }
+        catch
+        {
+            NetworkDownloadText.Text = "N/A";
+            NetworkUploadText.Text = "N/A";
+        }
     }
 
     private static void ApplyDiskGaugeText(CircularGauge gauge, string detail)
@@ -488,26 +552,25 @@ public partial class MainWindow : Window
                 return (memory, cpu, cpuTemperature, gpu, disk);
             });
             var m = snapshot.memory;
-            SetMiniIndicator(MiniRamDot, MiniRamValue, $"{m.Percent:0}%", true);
+            SetMiniIndicator(MiniRamDot, MiniRamValue, $"{m.TotalGb:0.#} GB • {m.Percent:0}%", true);
             UpdateGauge(MainRamGauge, m.Percent, $"{m.Percent:0}%", $"{m.UsedGb:0.0} / {m.TotalGb:0.0} GB used");
-            SetMiniIndicator(MiniCpuDot, MiniCpuValue, $"{snapshot.cpu:0}%", true);
+            var cpuName = _tools.GetCpuName();
+            SetMiniIndicator(MiniCpuDot, MiniCpuValue, $"{ShortHardwareName(cpuName)} • {snapshot.cpu:0}%", true);
             UpdateGauge(MainCpuGauge, snapshot.cpu, $"{snapshot.cpu:0}%", string.Empty);
-            MainCpuGauge.SecondaryText = _tools.GetCpuName();
+            MainCpuGauge.SecondaryText = cpuName;
             var gpu = snapshot.gpu;
             _cachedDiskSnapshot = snapshot.disk;
             _lastDiskSnapshotAt = DateTime.UtcNow;
             var disk = snapshot.disk;
-            SetMiniIndicator(MiniSsdDot, MiniSsdValue, disk.HealthAvailable ? disk.ValueText : "N/A", disk.HealthAvailable);
+            SetMiniIndicator(MiniSsdDot, MiniSsdValue, BuildDiskMiniText(disk), disk.HealthAvailable);
             UpdateGauge(MainSsdGauge, disk.HealthAvailable ? disk.Health : double.NaN, disk.ValueText, disk.Detail);
             ApplyDiskGaugeText(MainSsdGauge, disk.Detail);
             MainSsdGauge.Label = disk.Label + " HEALTH";
             var gpuText = gpu.Available ? $"{gpu.Usage:0}%" : "N/A";
-            SetMiniIndicator(MiniGpuDot, MiniGpuValue, gpuText, gpu.Available);
+            SetMiniIndicator(MiniGpuDot, MiniGpuValue, gpu.Available ? $"{ShortHardwareName(gpu.Name)} • {gpuText}" : "GPU: N/A", gpu.Available);
             UpdateGauge(MainGpuGauge, gpu.Available ? gpu.Usage : double.NaN, gpuText, string.Empty);
             MainGpuGauge.SecondaryText = gpu.Name;
-            if (PageTitle.Text == "Dashboard & RAM")
-            {
-                                    }
+            RefreshNetworkSpeed();
         }
         catch (Exception ex) { StatusText.Text = "Live monitor: " + ex.Message; }
         finally { _metricsRefreshing = false; }

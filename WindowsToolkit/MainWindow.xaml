@@ -377,6 +377,10 @@
                                         <ProgressBar x:Name="OperationProgress" Minimum="0" Maximum="100" Value="0" Height="10" Background="#414854" Foreground="#F97316" BorderThickness="0"/>
                                     </StackPanel>
                                 </Border>
+                                <Button x:Name="UpdateInstallButton" Content="Tải và cài đặt bản cập nhật" Style="{StaticResource UpdateInstallButtonStyle}"
+                                        Click="UpdateInstall_Click" HorizontalAlignment="Right" MinWidth="220" Margin="0,12,0,4"
+                                        Visibility="Collapsed" IsEnabled="False"
+                                        ToolTip="Chỉ bật khi có phiên bản mới."/>
                             </StackPanel>
                         </ScrollViewer>
                         <TextBlock x:Name="StatusText" Grid.Row="4" Text="Sẵn sàng" Foreground="#CBD5E1" FontSize="10" Margin="0,8,0,0"/>

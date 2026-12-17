@@ -220,8 +220,8 @@
             </Setter>
         </Style>
         <Style TargetType="ScrollBar">
-            <Setter Property="Width" Value="7"/>
-            <Setter Property="MinWidth" Value="7"/>
+            <Setter Property="Width" Value="3"/>
+            <Setter Property="MinWidth" Value="3"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="#64748B"/>
             <Setter Property="BorderThickness" Value="0"/>
@@ -320,13 +320,33 @@
             <!-- Main workspace -->
             <Grid Grid.Column="1">
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-                <Border x:Name="MiniMetricsPanel" Grid.Row="0" Visibility="Collapsed" Background="#111B2B" BorderBrush="#263246" BorderThickness="1" CornerRadius="12" Padding="7" Margin="0,0,0,10">
+                <Border x:Name="MiniMetricsPanel" Grid.Row="0" Visibility="Collapsed" Background="#111B2B" BorderBrush="#263246" BorderThickness="1" CornerRadius="10" Padding="7" Margin="0,0,0,8">
                     <Grid>
-                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-                        <local:CircularGauge x:Name="MiniRamGauge" Label="RAM" ValueText="--%" DetailText="Bộ nhớ" GaugeSize="72" StrokeThickness="6" Accent="#38BDF8" HorizontalAlignment="Center"/>
-                        <local:CircularGauge x:Name="MiniCpuGauge" Grid.Column="1" Label="CPU" ValueText="--%" DetailText="Bộ xử lý" GaugeSize="72" StrokeThickness="6" Accent="#F59E0B" HorizontalAlignment="Center"/>
-                        <local:CircularGauge x:Name="MiniGpuGauge" Grid.Column="2" Label="GPU" ValueText="--%" DetailText="Đồ họa NVIDIA" GaugeSize="72" StrokeThickness="6" Accent="#22C55E" HorizontalAlignment="Center"/>
-                        <local:CircularGauge x:Name="MiniSsdGauge" Grid.Column="3" Label="SSD" ValueText="N/A" DetailText="Ổ đĩa" GaugeSize="72" StrokeThickness="6" Accent="#A78BFA" HorizontalAlignment="Center"/>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Background="#172638" CornerRadius="7" Padding="7,5" Margin="2,0">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Ellipse x:Name="MiniRamDot" Width="7" Height="7" Fill="#38BDF8" Margin="0,0,7,0"/>
+                                <StackPanel><TextBlock Text="RAM" Foreground="#94A3B8" FontSize="9" FontWeight="Bold"/><TextBlock x:Name="MiniRamValue" Text="--%" Foreground="#F8FAFC" FontSize="11" FontWeight="SemiBold"/></StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="1" Background="#172638" CornerRadius="7" Padding="7,5" Margin="2,0">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Ellipse x:Name="MiniCpuDot" Width="7" Height="7" Fill="#F59E0B" Margin="0,0,7,0"/>
+                                <StackPanel><TextBlock Text="CPU" Foreground="#94A3B8" FontSize="9" FontWeight="Bold"/><TextBlock x:Name="MiniCpuValue" Text="--%" Foreground="#F8FAFC" FontSize="11" FontWeight="SemiBold"/></StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="2" Background="#172638" CornerRadius="7" Padding="7,5" Margin="2,0">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Ellipse x:Name="MiniGpuDot" Width="7" Height="7" Fill="#22C55E" Margin="0,0,7,0"/>
+                                <StackPanel><TextBlock Text="GPU" Foreground="#94A3B8" FontSize="9" FontWeight="Bold"/><TextBlock x:Name="MiniGpuValue" Text="N/A" Foreground="#F8FAFC" FontSize="11" FontWeight="SemiBold"/></StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="3" Background="#172638" CornerRadius="7" Padding="7,5" Margin="2,0">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Ellipse x:Name="MiniSsdDot" Width="7" Height="7" Fill="#A78BFA" Margin="0,0,7,0"/>
+                                <StackPanel><TextBlock Text="SSD HEALTH" Foreground="#94A3B8" FontSize="9" FontWeight="Bold"/><TextBlock x:Name="MiniSsdValue" Text="N/A" Foreground="#F8FAFC" FontSize="11" FontWeight="SemiBold"/></StackPanel>
+                            </StackPanel>
+                        </Border>
                     </Grid>
                 </Border>
 
@@ -362,7 +382,7 @@
                                             </StackPanel>
                                             <TextBlock Text="OFFICIAL DOWNLOADS" Foreground="#64748B" FontSize="9" FontWeight="Bold" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                                         </Grid>
-                                        <UniformGrid Columns="4">
+                                        <UniformGrid Columns="3">
                                             <Button Tag="https://www.hwinfo.com/download/" Click="OpenToolLink_Click" Margin="3" Padding="9" MinHeight="76" Background="#1B2A40" ToolTip="HWiNFO - giám sát cảm biến và thông tin phần cứng">
                                                 <StackPanel><TextBlock Text="HWiNFO" Foreground="#F8FAFC" FontWeight="Bold" FontSize="12"/><TextBlock Text="Sensor &amp; Hardware" Foreground="#F59E0B" FontSize="9" Margin="0,5,0,0"/><TextBlock Text="Nhiệt độ • điện áp • quạt" Foreground="#94A3B8" FontSize="9" TextWrapping="Wrap"/></StackPanel>
                                             </Button>
@@ -381,14 +401,8 @@
                                             <Button Tag="https://www.maxon.net/en/downloads/cinebench-downloads" Click="OpenToolLink_Click" Margin="3" Padding="9" MinHeight="76" Background="#1B2A40" ToolTip="Cinebench - benchmark hiệu năng CPU và GPU">
                                                 <StackPanel><TextBlock Text="Cinebench" Foreground="#F8FAFC" FontWeight="Bold" FontSize="12"/><TextBlock Text="CPU / GPU Benchmark" Foreground="#F59E0B" FontSize="9" Margin="0,5,0,0"/><TextBlock Text="Đơn nhân • đa nhân • render" Foreground="#94A3B8" FontSize="9" TextWrapping="Wrap"/></StackPanel>
                                             </Button>
-                                            <Button Tag="https://crystalmark.info/en/software/CrystalDiskMark/" Click="OpenToolLink_Click" Margin="3" Padding="9" MinHeight="76" Background="#1B2A40" ToolTip="CrystalDiskMark - benchmark tốc độ SSD/HDD">
-                                                <StackPanel><TextBlock Text="CrystalDiskMark" Foreground="#F8FAFC" FontWeight="Bold" FontSize="12"/><TextBlock Text="SSD Benchmark" Foreground="#F59E0B" FontSize="9" Margin="0,5,0,0"/><TextBlock Text="Tốc độ đọc / ghi" Foreground="#94A3B8" FontSize="9" TextWrapping="Wrap"/></StackPanel>
-                                            </Button>
-                                            <Button Tag="https://benchmarks.ul.com/download" Click="OpenToolLink_Click" Margin="3" Padding="9" MinHeight="76" Background="#1B2A40" ToolTip="3DMark - benchmark GPU, CPU và gaming">
-                                                <StackPanel><TextBlock Text="3DMark" Foreground="#F8FAFC" FontWeight="Bold" FontSize="12"/><TextBlock Text="Gaming Benchmark" Foreground="#F59E0B" FontSize="9" Margin="0,5,0,0"/><TextBlock Text="GPU • CPU Profile • Stress Test" Foreground="#94A3B8" FontSize="9" TextWrapping="Wrap"/></StackPanel>
-                                            </Button>
                                         </UniformGrid>
-                                        <TextBlock Text="Lưu ý: FurMark và benchmark có thể làm CPU/GPU nóng, tải cao. CrystalDiskMark ghi dữ liệu thử nghiệm lên ổ đĩa. Hãy theo dõi nhiệt độ và sao lưu dữ liệu quan trọng trước khi kiểm tra." Foreground="#FBBF24" FontSize="9" TextWrapping="Wrap" Margin="3,8,3,0"/>
+                                        <TextBlock Text="Lưu ý: FurMark và benchmark có thể làm CPU/GPU nóng, tải cao. Hãy theo dõi nhiệt độ và sao lưu dữ liệu quan trọng trước khi kiểm tra." Foreground="#FBBF24" FontSize="9" TextWrapping="Wrap" Margin="3,8,3,0"/>
                                     </StackPanel>
                                 </Border>
                                 <Border x:Name="CrackUninstallPanel" Visibility="Collapsed" Background="#26364B" BorderBrush="Transparent" BorderThickness="0" CornerRadius="9" Padding="12" Margin="0,0,0,10">

@@ -80,6 +80,43 @@ jobs:
             Write-Host "PASS: release resolution, SHA-256 asset, and EXE asset are reachable. Latest tag: $($release.tag)"
             $exeResponse.Dispose()
           } finally { $client.Dispose() }
+      - name: Exercise the actual C# in-app updater check
+        shell: pwsh
+        run: |
+          $testDir = Join-Path $env:TEMP "WindowsToolkitUpdaterSmoke"
+          New-Item -ItemType Directory -Force -Path $testDir | Out-Null
+          $sourcePath = Join-Path $env:GITHUB_WORKSPACE "WindowsToolkit/UpdateService.cs"
+          $project = @"
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup>
+              <OutputType>Exe</OutputType>
+              <TargetFramework>net8.0</TargetFramework>
+              <ImplicitUsings>enable</ImplicitUsings>
+              <Nullable>enable</Nullable>
+              <Version>0.1.241.0</Version>
+            </PropertyGroup>
+            <ItemGroup>
+              <Compile Include="$sourcePath" Link="UpdateService.cs" />
+            </ItemGroup>
+          </Project>
+          "@
+          Set-Content -Path (Join-Path $testDir "UpdaterSmoke.csproj") -Value $project -Encoding utf8
+          $program = @'
+          using WindowsToolkit;
+          var updater = new UpdateService();
+          var result = await updater.CheckAsync();
+          if (!Version.TryParse(result.LatestVersion, out var latest))
+              throw new Exception("Updater returned an invalid latest version.");
+          if (!result.IsAvailable)
+              throw new Exception($"Expected an update from 0.1.241, but updater returned {result.LatestVersion}.");
+          if (result.Sha256.Length != 64 || !result.Sha256.All(Uri.IsHexDigit))
+              throw new Exception("Updater returned an invalid SHA-256 value.");
+          if (!result.DownloadUrl.EndsWith("/WindowsToolkit.exe", StringComparison.OrdinalIgnoreCase))
+              throw new Exception("Updater returned an invalid EXE download URL.");
+          Console.WriteLine($"PASS: actual UpdateService.CheckAsync found v{latest}, update available, SHA-256 valid, and EXE URL resolved.");
+          '@
+          Set-Content -Path (Join-Path $testDir "Program.cs") -Value $program -Encoding utf8
+          dotnet run --project (Join-Path $testDir "UpdaterSmoke.csproj") -c Release
       - name: Smoke test Windows Toolkit startup and first render
         shell: pwsh
         run: |

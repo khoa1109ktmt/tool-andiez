@@ -945,7 +945,8 @@ public partial class MainWindow : Window
             return $"ĐÃ CÓ BẢN CẬP NHẬT\r\nPhiên bản hiện tại: {result.CurrentVersion}\r\nPhiên bản mới: {result.LatestVersion}\r\n\r\nGhi chú phát hành:\r\n{result.ReleaseNotes}";
         });
 
-        await RefreshUpdateAvailabilityAsync();
+        // The user-triggered check above is the single source of truth for this page.
+        // Avoid issuing a second GitHub request immediately after adding the action.
     }
 
     private async void UpdateInstall_Click(object sender, RoutedEventArgs e)

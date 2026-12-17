@@ -365,6 +365,8 @@ public partial class MainWindow : Window
         MiniCpuGauge.DetailText = $"Temp {FormatCpuTemperature(cpuTemperature)}";
         UpdateGauge(MiniSsdGauge, _cachedDiskSnapshot.HealthAvailable ? _cachedDiskSnapshot.Health : double.NaN, _cachedDiskSnapshot.ValueText, _cachedDiskSnapshot.Detail);
         UpdateGauge(MainSsdGauge, _cachedDiskSnapshot.HealthAvailable ? _cachedDiskSnapshot.Health : double.NaN, _cachedDiskSnapshot.ValueText, _cachedDiskSnapshot.Detail);
+        ApplyDiskGaugeText(MiniSsdGauge, _cachedDiskSnapshot.Detail);
+        ApplyDiskGaugeText(MainSsdGauge, _cachedDiskSnapshot.Detail);
         MiniSsdGauge.Label = MainSsdGauge.Label = _cachedDiskSnapshot.Label + " HEALTH";
         ProcessGrid.Visibility = Visibility.Collapsed;
         StatusText.Text = "Đã cập nhật • " + DateTime.Now.ToString("HH:mm:ss");
@@ -428,7 +430,7 @@ public partial class MainWindow : Window
                 ? $"{gpu.Temperature:0} °C • VRAM {gpu.MemoryUsed:0}/{gpu.MemoryTotal:0} MB"
                 : "Thông số GPU chưa khả dụng";
             UpdateGauge(MiniGpuGauge, gpu.Available ? gpu.Usage : double.NaN, gpuText,
-                gpu.Available ? $"{gpu.Temperature:0} °C • VRAM {gpu.MemoryUsed:0}/{gpu.MemoryTotal:0} MB" : gpu.DriverVersion);
+                gpu.Available ? $"{gpu.Temperature:0} °C • VRAM {gpu.MemoryUsed:0}/{gpu.MemoryTotal:0} MB" : "Thông số GPU chưa khả dụng");
             MiniGpuGauge.SecondaryText = gpu.Name;
             UpdateGauge(MainGpuGauge, gpu.Available ? gpu.Usage : double.NaN, gpuText, gpuDetail);
             MainGpuGauge.SecondaryText = gpu.Name;

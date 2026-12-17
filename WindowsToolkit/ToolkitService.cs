@@ -950,10 +950,10 @@ public sealed class ToolkitService
             if (diskNumber.HasValue)
             {
                 var smart = ReadSmartctl(diskNumber.Value);
+                if (smart is not null && !string.IsNullOrWhiteSpace(smart.Model))
+                    detail = $"{smart.Model} • {drive.Name} • {freeGb:0.0}/{totalGb:0.0} GB free";
                 if (smart?.Health is double smartHealth)
                     return (true, smartHealth, $"{smartHealth:0}%", detail, "SSD");
-                if (smart is not null && !string.IsNullOrWhiteSpace(smart.Model))
-                    detail += $" • {smart.Model}";
             }
 
             const string query = "$ErrorActionPreference='Stop'; $letter=$env:SystemDrive.TrimEnd(':'); $p=Get-Partition -DriveLetter $letter -ErrorAction Stop | Select-Object -First 1; $d=Get-Disk -Number $p.DiskNumber -ErrorAction Stop; $pd=Get-PhysicalDisk | Where-Object { $_.DeviceId -eq [string]$d.Number } | Select-Object -First 1; if($null -eq $pd){$pd=Get-PhysicalDisk | Where-Object { $_.FriendlyName -eq $d.FriendlyName } | Select-Object -First 1}; if($null -eq $pd){'UNKNOWN||'}else{$r=$null; try{$r=$pd | Get-StorageReliabilityCounter -ErrorAction Stop}catch{}; $wear=if($null -ne $r -and $null -ne $r.Wear -and [double]$r.Wear -gt 0 -and [double]$r.Wear -le 100){[string]([double]$r.Wear)}else{''}; '{0}|{1}|{2}' -f $pd.MediaType,$pd.HealthStatus,$wear}";
@@ -966,9 +966,9 @@ public sealed class ToolkitService
                 var health = 100d - wear;
                 return (true, health, $"{health:0}%", detail, label);
             }
-            return (false, double.NaN, "N/A", detail, label);
+            return (false, double.NaN, "—", detail, label);
         }
-        catch { return (false, double.NaN, "N/A", detail, "DISK"); }
+        catch { return (false, double.NaN, "—", detail, "DISK"); }
     }
 
     public string GetDiskHealthReport()

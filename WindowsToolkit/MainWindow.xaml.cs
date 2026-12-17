@@ -30,7 +30,7 @@ public partial class MainWindow : Window
     private bool _updateAvailable;
     private string? _latestUpdateVersion;
 
-    private (bool HealthAvailable, double Health, string ValueText, string Detail, string Label) _cachedDiskSnapshot = (false, double.NaN, "N/A", "Reading disk...", "SSD");
+    private (bool HealthAvailable, double Health, string ValueText, string Detail, string Label) _cachedDiskSnapshot = (false, double.NaN, "—", "Đang đọc ổ đĩa...", "SSD");
 
     public MainWindow(AuthService auth, AuthService.AuthProfile profile)
     {
@@ -357,10 +357,10 @@ public partial class MainWindow : Window
         UpdateGauge(MiniRamGauge, m.Percent, $"{m.Percent:0}%", $"{m.UsedGb:0.0}/{m.TotalGb:0.0} GB");
         UpdateGauge(MainRamGauge, m.Percent, $"{m.Percent:0}%", $"{m.UsedGb:0.0} / {m.TotalGb:0.0} GB used");
         var cpu = _tools.GetCpuLoad();
-        UpdateGauge(MiniCpuGauge, cpu, $"{cpu:0}%", "Processor");
+        UpdateGauge(MiniCpuGauge, cpu, $"{cpu:0}%", GetCpuHardwareDetail());
         var cpuTemperature = ReadCpuTemperature();
-        UpdateGauge(MainCpuGauge, cpu, $"{cpu:0}%", GetCpuIdentityText());
-        MainCpuGauge.SecondaryText = $"Nhiệt độ: {FormatCpuTemperature(cpuTemperature)}";
+        UpdateGauge(MainCpuGauge, cpu, $"{cpu:0}%", GetCpuHardwareDetail());
+        MainCpuGauge.SecondaryText = _tools.GetCpuName();
         MiniCpuGauge.SecondaryText = string.Empty;
         MiniCpuGauge.DetailText = $"Temp {FormatCpuTemperature(cpuTemperature)}";
         UpdateGauge(MiniSsdGauge, _cachedDiskSnapshot.HealthAvailable ? _cachedDiskSnapshot.Health : double.NaN, _cachedDiskSnapshot.ValueText, _cachedDiskSnapshot.Detail);
@@ -395,10 +395,10 @@ public partial class MainWindow : Window
             UpdateGauge(MiniRamGauge, m.Percent, $"{m.Percent:0}%", $"{m.UsedGb:0.0}/{m.TotalGb:0.0} GB");
             UpdateGauge(MainRamGauge, m.Percent, $"{m.Percent:0}%", $"{m.UsedGb:0.0} / {m.TotalGb:0.0} GB used");
             UpdateGauge(MiniCpuGauge, snapshot.cpu, $"{snapshot.cpu:0}%", "Processor");
-            UpdateGauge(MainCpuGauge, snapshot.cpu, $"{snapshot.cpu:0}%", GetCpuIdentityText());
-            MainCpuGauge.SecondaryText = $"Nhiệt độ: {FormatCpuTemperature(snapshot.cpuTemperature)}";
-            MiniCpuGauge.DetailText = $"Temp {FormatCpuTemperature(snapshot.cpuTemperature)}";
-            MiniCpuGauge.SecondaryText = string.Empty;
+            UpdateGauge(MainCpuGauge, snapshot.cpu, $"{snapshot.cpu:0}%", GetCpuHardwareDetail());
+            MainCpuGauge.SecondaryText = _tools.GetCpuName();
+            MiniCpuGauge.DetailText = GetCpuHardwareDetail();
+            MiniCpuGauge.SecondaryText = _tools.GetCpuName();
             var gpu = snapshot.gpu;
             _cachedDiskSnapshot = snapshot.disk;
             _lastDiskSnapshotAt = DateTime.UtcNow;
@@ -408,11 +408,13 @@ public partial class MainWindow : Window
             MiniSsdGauge.Label = MainSsdGauge.Label = disk.Label + " HEALTH";
             var gpuText = gpu.Available ? $"{gpu.Usage:0}%" : "N/A";
             var gpuDetail = gpu.Available
-                ? $"{gpu.Temperature:0} °C • VRAM {gpu.MemoryUsed:0}/{gpu.MemoryTotal:0} MB"
-                : "NVIDIA telemetry unavailable";
+                ? $"{gpu.Temperature:0} °C • VRAM {gpu.MemoryUsed:0}/{gpu.MemoryTotal:0} MB • Driver {gpu.DriverVersion}"
+                : $"Driver telemetry unavailable • {gpu.DriverVersion}";
             UpdateGauge(MiniGpuGauge, gpu.Available ? gpu.Usage : double.NaN, gpuText,
-                gpu.Available ? $"{gpu.Temperature:0} °C • {gpu.MemoryUsed:0}/{gpu.MemoryTotal:0} MB" : "No driver data");
+                gpu.Available ? $"{gpu.Temperature:0} °C • VRAM {gpu.MemoryUsed:0}/{gpu.MemoryTotal:0} MB" : gpu.DriverVersion);
+            MiniGpuGauge.SecondaryText = gpu.Name;
             UpdateGauge(MainGpuGauge, gpu.Available ? gpu.Usage : double.NaN, gpuText, gpuDetail);
+            MainGpuGauge.SecondaryText = gpu.Name;
             if (PageTitle.Text == "Dashboard & RAM")
             {
                                     }
@@ -421,12 +423,17 @@ public partial class MainWindow : Window
         finally { _metricsRefreshing = false; }
     }
 
-    private string GetCpuIdentityText()
+    private string GetCpuHardwareDetail()
     {
-        var name = _tools.GetCpuName();
-        var model = Regex.Match(name, @"i[3579]-\d{4,5}[A-Z]{0,2}", RegexOptions.IgnoreCase).Value;
-        if (string.IsNullOrWhiteSpace(model)) model = name.Length > 24 ? name[..24] : name;
-        return $"{model} • {_tools.GetCpuSpeedText()}";
+        try
+        {
+            using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0");
+            var cores = Convert.ToInt32(key?.GetValue("NumberOfCores") ?? 0);
+            var threads = Convert.ToInt32(key?.GetValue("NumberOfLogicalProcessors") ?? Environment.ProcessorCount);
+            var coreText = cores > 0 ? $"{cores}C/{threads}T" : $"{threads} logical threads";
+            return $"{_tools.GetCpuSpeedText()} • {coreText} • {FormatCpuTemperature(ReadCpuTemperature())}";
+        }
+        catch { return $"{_tools.GetCpuSpeedText()} • {Environment.ProcessorCount} threads"; }
     }
 
     private static string FormatCpuTemperature(double temperature) =>
@@ -514,7 +521,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private sealed record GpuTelemetry(bool Available, double Usage, double Temperature, double MemoryUsed, double MemoryTotal);
+    private sealed record GpuTelemetry(bool Available, string Name, string DriverVersion, double Usage, double Temperature, double MemoryUsed, double MemoryTotal);
 
     private static GpuTelemetry ReadNvidiaTelemetry()
     {
@@ -533,7 +540,7 @@ public partial class MainWindow : Window
                     UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true,
                     CreateNoWindow = true
                 };
-                psi.ArgumentList.Add("--query-gpu=utilization.gpu,temperature.gpu,memory.used,memory.total");
+                psi.ArgumentList.Add("--query-gpu=name,driver_version,utilization.gpu,temperature.gpu,memory.used,memory.total");
                 psi.ArgumentList.Add("--format=csv,noheader,nounits");
                 using var process = Process.Start(psi);
                 if (process is null) continue;
@@ -541,16 +548,18 @@ public partial class MainWindow : Window
                 if (!process.WaitForExit(1800)) { process.Kill(true); continue; }
                 var output = outputTask.GetAwaiter().GetResult().Trim();
                 var values = output.Split(',').Select(v => v.Trim()).ToArray();
-                if (values.Length < 4 || values.Any(v => v.Equals("[N/A]", StringComparison.OrdinalIgnoreCase))) continue;
-                if (double.TryParse(values[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var usage) &&
-                    double.TryParse(values[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var temp) &&
-                    double.TryParse(values[2], NumberStyles.Float, CultureInfo.InvariantCulture, out var used) &&
-                    double.TryParse(values[3], NumberStyles.Float, CultureInfo.InvariantCulture, out var total))
-                    return new(true, Math.Clamp(usage, 0, 100), temp, used, total);
+                if (values.Length < 6) continue;
+                var name = values[0];
+                var driver = values[1];
+                if (double.TryParse(values[2], NumberStyles.Float, CultureInfo.InvariantCulture, out var usage) &&
+                    double.TryParse(values[3], NumberStyles.Float, CultureInfo.InvariantCulture, out var temp) &&
+                    double.TryParse(values[4], NumberStyles.Float, CultureInfo.InvariantCulture, out var used) &&
+                    double.TryParse(values[5], NumberStyles.Float, CultureInfo.InvariantCulture, out var total))
+                    return new(true, name, driver, Math.Clamp(usage, 0, 100), temp, used, total);
             }
             catch { }
         }
-        return new(false, 0, 0, 0, 0);
+        return new(false, "NVIDIA GPU", "N/A", 0, 0, 0, 0);
     }
 
     private void Dashboard_Click(object s, RoutedEventArgs e) => ShowDashboard();

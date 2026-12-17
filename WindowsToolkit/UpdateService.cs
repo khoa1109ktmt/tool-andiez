@@ -22,29 +22,10 @@ public sealed class UpdateService
 
     public async Task<UpdateCheckResult> CheckAsync()
     {
-        // Avoid the GitHub REST API here. Anonymous API requests can be rate-limited
-        // and return HTTP 403 even while the public release and its assets are available.
-        // The public /releases/latest page redirects to the latest published tag.
-        var releasePage = new Uri("https://github.com/khoa1109ktmt/tool-andiez/releases/latest");
-        using var releaseResponse = await Http.GetAsync(releasePage, HttpCompletionOption.ResponseHeadersRead);
-        if (!releaseResponse.IsSuccessStatusCode)
-        {
-            throw new HttpRequestException(
-                $"GitHub không cho phép kiểm tra bản cập nhật (HTTP {(int)releaseResponse.StatusCode} - {releaseResponse.StatusCode}). Vui lòng thử lại sau.",
-                null,
-                releaseResponse.StatusCode);
-        }
-
-        var finalUri = releaseResponse.RequestMessage?.RequestUri ?? releasePage;
-        var pathSegments = finalUri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        if (pathSegments.Length < 2 ||
-            !string.Equals(pathSegments[^2], "tag", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidOperationException(
-                "Không xác định được phiên bản phát hành mới nhất từ trang GitHub Releases.");
-        }
-
-        var tag = Uri.UnescapeDataString(pathSegments[^1]);
+        // Prefer the human-readable latest-release redirect, then fall back to the
+        // public Releases API and Atom feed. This avoids a hard dependency on one
+        // GitHub endpoint (some networks/runners return 404 for /releases/latest).
+        var (tag, releaseNotes) = await ResolveLatestReleaseAsync();
         var latest = tag.TrimStart('v', 'V');
         if (!Version.TryParse(latest, out var latestVersion))
             throw new InvalidOperationException($"Tag phiên bản GitHub không hợp lệ: {tag}");
@@ -74,8 +55,93 @@ public sealed class UpdateService
             : new Version(0, 0, 0);
         var available = latestVersion > currentVersion;
 
-        var notes = "Bản cập nhật Windows Toolkit mới nhất.";
-        return new UpdateCheckResult(current, latest, available, executableUrl, digest.ToLowerInvariant(), notes);
+        return new UpdateCheckResult(current, latest, available, executableUrl, digest.ToLowerInvariant(),
+            string.IsNullOrWhiteSpace(releaseNotes) ? "Bản cập nhật Windows Toolkit mới nhất." : releaseNotes);
+    }
+
+    private static async Task<(string Tag, string Notes)> ResolveLatestReleaseAsync()
+    {
+        const string repository = "khoa1109ktmt/tool-andiez";
+        string? pageError = null;
+
+        try
+        {
+            var pageUri = new Uri($"https://github.com/{repository}/releases/latest");
+            using var pageResponse = await Http.GetAsync(pageUri, HttpCompletionOption.ResponseHeadersRead);
+            if (pageResponse.IsSuccessStatusCode)
+            {
+                var finalUri = pageResponse.RequestMessage?.RequestUri ?? pageUri;
+                var segments = finalUri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+                if (segments.Length >= 2 &&
+                    string.Equals(segments[^2], "tag", StringComparison.OrdinalIgnoreCase))
+                    return (Uri.UnescapeDataString(segments[^1]), string.Empty);
+
+                pageError = $"GitHub Releases redirected to an unexpected URL: {finalUri}";
+            }
+            else
+            {
+                pageError = $"Releases page returned HTTP {(int)pageResponse.StatusCode}";
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            pageError = ex.Message;
+        }
+
+        // The REST endpoint is a fallback, not the only source: it can be rate
+        // limited for anonymous clients, so the Atom feed is tried as a final route.
+        try
+        {
+            var apiUrl = $"https://api.github.com/repos/{repository}/releases/latest";
+            using var apiResponse = await Http.GetAsync(apiUrl, HttpCompletionOption.ResponseHeadersRead);
+            if (apiResponse.IsSuccessStatusCode)
+            {
+                using var document = System.Text.Json.JsonDocument.Parse(
+                    await apiResponse.Content.ReadAsStringAsync());
+                var root = document.RootElement;
+                var tag = root.TryGetProperty("tag_name", out var tagElement)
+                    ? tagElement.GetString()
+                    : null;
+                var notes = root.TryGetProperty("body", out var bodyElement)
+                    ? bodyElement.GetString() ?? string.Empty
+                    : string.Empty;
+                if (!string.IsNullOrWhiteSpace(tag))
+                    return (tag, notes);
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+        {
+            pageError += $"; API fallback: {ex.Message}";
+        }
+
+        try
+        {
+            var feedUrl = $"https://github.com/{repository}/releases.atom";
+            using var feedResponse = await Http.GetAsync(feedUrl, HttpCompletionOption.ResponseHeadersRead);
+            if (feedResponse.IsSuccessStatusCode)
+            {
+                var feed = System.Xml.Linq.XDocument.Parse(await feedResponse.Content.ReadAsStringAsync());
+                XNamespace atom = "http://www.w3.org/2005/Atom";
+                var entry = feed.Root?.Element(atom + "entry");
+                var href = entry?.Elements(atom + "link")
+                    .Select(link => (string?)link.Attribute("href"))
+                    .FirstOrDefault(value => !string.IsNullOrWhiteSpace(value) &&
+                        value.Contains("/releases/tag/", StringComparison.OrdinalIgnoreCase));
+                if (!string.IsNullOrWhiteSpace(href))
+                {
+                    var segments = new Uri(href, UriKind.Absolute).AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+                    if (segments.Length >= 2)
+                        return (Uri.UnescapeDataString(segments[^1]), entry?.Element(atom + "content")?.Value ?? string.Empty);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Xml.XmlException)
+        {
+            pageError += $"; Atom fallback: {ex.Message}";
+        }
+
+        throw new HttpRequestException(
+            $"Không thể xác định bản phát hành Windows Toolkit mới nhất. Trang Releases: {pageError ?? "không phản hồi"}. Hãy thử lại sau.");
     }
 
     public async Task<string> DownloadAndVerifyAsync(UpdateCheckResult update, IProgress<string>? progress = null)

@@ -357,12 +357,10 @@ public partial class MainWindow : Window
         UpdateGauge(MiniRamGauge, m.Percent, $"{m.Percent:0}%", $"{m.UsedGb:0.0}/{m.TotalGb:0.0} GB");
         UpdateGauge(MainRamGauge, m.Percent, $"{m.Percent:0}%", $"{m.UsedGb:0.0} / {m.TotalGb:0.0} GB used");
         var cpu = _tools.GetCpuLoad();
-        UpdateGauge(MiniCpuGauge, cpu, $"{cpu:0}%", GetCpuHardwareDetail());
-        var cpuTemperature = ReadCpuTemperature();
-        UpdateGauge(MainCpuGauge, cpu, $"{cpu:0}%", GetCpuHardwareDetail());
+        UpdateGauge(MiniCpuGauge, cpu, $"{cpu:0}%", string.Empty);
+        UpdateGauge(MainCpuGauge, cpu, $"{cpu:0}%", string.Empty);
         MainCpuGauge.SecondaryText = _tools.GetCpuName();
-        MiniCpuGauge.SecondaryText = string.Empty;
-        MiniCpuGauge.DetailText = $"Temp {FormatCpuTemperature(cpuTemperature)}";
+        MiniCpuGauge.SecondaryText = _tools.GetCpuName();
         UpdateGauge(MiniSsdGauge, _cachedDiskSnapshot.HealthAvailable ? _cachedDiskSnapshot.Health : double.NaN, _cachedDiskSnapshot.ValueText, _cachedDiskSnapshot.Detail);
         UpdateGauge(MainSsdGauge, _cachedDiskSnapshot.HealthAvailable ? _cachedDiskSnapshot.Health : double.NaN, _cachedDiskSnapshot.ValueText, _cachedDiskSnapshot.Detail);
         ApplyDiskGaugeText(MiniSsdGauge, _cachedDiskSnapshot.Detail);
@@ -411,10 +409,9 @@ public partial class MainWindow : Window
             var m = snapshot.memory;
             UpdateGauge(MiniRamGauge, m.Percent, $"{m.Percent:0}%", $"{m.UsedGb:0.0}/{m.TotalGb:0.0} GB");
             UpdateGauge(MainRamGauge, m.Percent, $"{m.Percent:0}%", $"{m.UsedGb:0.0} / {m.TotalGb:0.0} GB used");
-            UpdateGauge(MiniCpuGauge, snapshot.cpu, $"{snapshot.cpu:0}%", "Processor");
-            UpdateGauge(MainCpuGauge, snapshot.cpu, $"{snapshot.cpu:0}%", GetCpuHardwareDetail());
+            UpdateGauge(MiniCpuGauge, snapshot.cpu, $"{snapshot.cpu:0}%", string.Empty);
+            UpdateGauge(MainCpuGauge, snapshot.cpu, $"{snapshot.cpu:0}%", string.Empty);
             MainCpuGauge.SecondaryText = _tools.GetCpuName();
-            MiniCpuGauge.DetailText = GetCpuHardwareDetail();
             MiniCpuGauge.SecondaryText = _tools.GetCpuName();
             var gpu = snapshot.gpu;
             _cachedDiskSnapshot = snapshot.disk;
@@ -426,13 +423,9 @@ public partial class MainWindow : Window
             ApplyDiskGaugeText(MainSsdGauge, disk.Detail);
             MiniSsdGauge.Label = MainSsdGauge.Label = disk.Label + " HEALTH";
             var gpuText = gpu.Available ? $"{gpu.Usage:0}%" : "N/A";
-            var gpuDetail = gpu.Available
-                ? $"{gpu.Temperature:0} °C • VRAM {gpu.MemoryUsed:0}/{gpu.MemoryTotal:0} MB"
-                : "Thông số GPU chưa khả dụng";
-            UpdateGauge(MiniGpuGauge, gpu.Available ? gpu.Usage : double.NaN, gpuText,
-                gpu.Available ? $"{gpu.Temperature:0} °C • VRAM {gpu.MemoryUsed:0}/{gpu.MemoryTotal:0} MB" : "Thông số GPU chưa khả dụng");
+            UpdateGauge(MiniGpuGauge, gpu.Available ? gpu.Usage : double.NaN, gpuText, string.Empty);
             MiniGpuGauge.SecondaryText = gpu.Name;
-            UpdateGauge(MainGpuGauge, gpu.Available ? gpu.Usage : double.NaN, gpuText, gpuDetail);
+            UpdateGauge(MainGpuGauge, gpu.Available ? gpu.Usage : double.NaN, gpuText, string.Empty);
             MainGpuGauge.SecondaryText = gpu.Name;
             if (PageTitle.Text == "Dashboard & RAM")
             {

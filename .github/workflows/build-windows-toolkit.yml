@@ -1,6 +1,14 @@
 name: Build Windows Toolkit
 on:
   push:
+    branches:
+      - main
+    paths:
+      - "WindowsToolkit/**"
+      - "database/**"
+      - "docs/**"
+      - ".github/workflows/build-windows-toolkit.yml"
+  pull_request:
     paths:
       - "WindowsToolkit/**"
       - "database/**"
@@ -71,6 +79,7 @@ jobs:
           path: publish/WindowsToolkit.exe
           if-no-files-found: error
       - name: Publish EXE to GitHub Releases
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v0.1.${{ github.run_number }}

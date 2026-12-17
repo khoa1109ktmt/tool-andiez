@@ -65,8 +65,8 @@
         <Style x:Key="NavButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="Background" Value="{StaticResource AppBackground}"/>
             <Setter Property="Foreground" Value="#FFFFFF"/>
-            <Setter Property="BorderBrush" Value="#2B3648"/>
-            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="HorizontalContentAlignment" Value="Left"/>
             <Setter Property="Padding" Value="9,7"/>
             <Setter Property="Margin" Value="0,0,0,5"/>
@@ -106,7 +106,7 @@
                                     <Condition Binding="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Value="Normal"/>
                                     <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
                                 </MultiDataTrigger.Conditions>
-                                <Setter TargetName="NavBorder" Property="Background" Value="#343B46"/>
+                                <Setter TargetName="NavBorder" Property="Background" Value="#3A2A1B"/>
                                 <Setter TargetName="NavAccent" Property="Opacity" Value="0.65"/>
                             </MultiDataTrigger>
 <Trigger Property="IsPressed" Value="True">
@@ -245,157 +245,199 @@
         </Style>
     </Window.Resources>
 
-    <Grid Margin="22">
+    <Grid Margin="16">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="62"/>
             <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="28"/>
         </Grid.RowDefinitions>
 
-        <!-- Header stays outside the scrolling content area. -->
-        <Grid Grid.Row="0" Margin="2,0,2,18">
-            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <!-- Header -->
+        <Grid Grid.Row="0" Margin="2,0,2,12">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <Border Width="5" Height="42" CornerRadius="3" Background="#6F8EAD" Margin="0,0,13,0"/>
-                <StackPanel>
-                    <TextBlock Text="Windows Toolkit" FontSize="29" FontWeight="Bold" Foreground="#E5E7EB"/>
-                    <TextBlock Text="BẢO TRÌ PC  •  CHẨN ĐOÁN  •  TỐI ƯU" Foreground="#9CA3AF" FontSize="10" Margin="1,4,0,0"/>
+                <Border Width="42" Height="42" CornerRadius="12" Background="#F97316" Margin="0,0,12,0">
+                    <TextBlock Text="W" FontSize="27" FontWeight="Black" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <StackPanel VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Windows Toolkit" FontSize="22" FontWeight="Bold" Foreground="#F8FAFC"/>
+                        <TextBlock Text="  •  ANDIEZ" FontSize="11" FontWeight="Bold" Foreground="#F59E0B" VerticalAlignment="Bottom" Margin="5,0,0,3"/>
+                    </StackPanel>
+                    <TextBlock Text="BẢO TRÌ PC  •  CHẨN ĐOÁN  •  TỐI ƯU HỆ THỐNG" Foreground="#94A3B8" FontSize="9" Margin="1,3,0,0"/>
                 </StackPanel>
             </StackPanel>
-            <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
-                <TextBlock Text="Design by Andiez" Foreground="#F59E0B" FontSize="12" HorizontalAlignment="Right" FontWeight="SemiBold"/>
-                <TextBlock x:Name="AdminLabel" Text="Đã đăng nhập" Foreground="#9CA3AF" FontSize="10" HorizontalAlignment="Right" Margin="0,4,0,0"/>
-                <Button x:Name="LogoutButton" Content="Đăng xuất" Click="Logout_Click" Padding="10,5" Margin="0,5,0,0" HorizontalAlignment="Right" FontSize="10"/>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock x:Name="AdminLabel" Text="Đã đăng nhập" Foreground="#9CA3AF" FontSize="10" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                <Button x:Name="LogoutButton" Content="Đăng xuất" Click="Logout_Click" Padding="12,7" Margin="0" FontSize="10"/>
             </StackPanel>
         </Grid>
 
-        <!-- Compact live gauges shown on every tool page. -->
-        <Border x:Name="MiniMetricsPanel" Grid.Row="1" Visibility="Collapsed" Background="{StaticResource PanelGradient}" BorderBrush="Transparent" BorderThickness="0" CornerRadius="14" Padding="10" Margin="0,0,0,14">
-            <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-                <local:CircularGauge x:Name="MiniRamGauge" Label="RAM" ValueText="--%" DetailText="Bộ nhớ" GaugeSize="88" StrokeThickness="7" Accent="#45D6C5" HorizontalAlignment="Center"/>
-                <local:CircularGauge x:Name="MiniCpuGauge" Grid.Column="1" Label="CPU" ValueText="--%" DetailText="Bộ xử lý" GaugeSize="88" StrokeThickness="7" Accent="#A78BFA" HorizontalAlignment="Center"/>
-                <local:CircularGauge x:Name="MiniGpuGauge" Grid.Column="2" Label="GPU" ValueText="--%" DetailText="Đồ họa NVIDIA" GaugeSize="88" StrokeThickness="7" Accent="#6F8EAD" HorizontalAlignment="Center"/>
-                <local:CircularGauge x:Name="MiniSsdGauge" Grid.Column="3" Label="SSD" ValueText="N/A" DetailText="Đang đọc ổ đĩa..." GaugeSize="88" StrokeThickness="7" Accent="#F59E0B" HorizontalAlignment="Center"/>
-            </Grid>
-        </Border>
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="218"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="292"/>
+            </Grid.ColumnDefinitions>
 
-        <!-- Fixed navigation on the left; only the work area on the right scrolls. -->
-        <Grid Grid.Row="2">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="218"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-            <Border Grid.Column="0" Background="{StaticResource AppBackground}" BorderBrush="#2B3648" BorderThickness="1" CornerRadius="12" Padding="9" Margin="0,0,10,0">
+            <!-- Navigation -->
+            <Border Grid.Column="0" Background="#0D1422" BorderBrush="#263246" BorderThickness="1" CornerRadius="15" Padding="10" Margin="0,0,12,0">
                 <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                    <StackPanel Grid.Row="0" Margin="5,3,5,9">
-                        <TextBlock Style="{StaticResource NavLabel}" Text="KHU VỰC CÔNG CỤ" Foreground="#F59E0B" FontSize="10" FontWeight="Bold"/>
-                        <TextBlock Style="{StaticResource NavLabel}" Text="Bộ công cụ" Foreground="#E5E7EB" FontSize="20" FontWeight="Bold" Margin="0,4,0,0"/>
+                    <StackPanel Grid.Row="0" Margin="6,5,6,12">
+                        <TextBlock Text="MENU CHÍNH" Foreground="#F59E0B" FontSize="10" FontWeight="Bold"/>
+                        <TextBlock Text="Công cụ hệ thống" Foreground="#F8FAFC" FontSize="18" FontWeight="Bold" Margin="0,4,0,0"/>
                     </StackPanel>
-                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False">
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel>
-                            <Button x:Name="DashboardNavButton" Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Dashboard_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="DASH" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Tổng quan &amp; RAM" FontSize="9" Opacity="0.78"/></StackPanel></Button>
-                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Services_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="SVC" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Quản lý dịch vụ" FontSize="9" Opacity="0.78"/></StackPanel></Button>
-                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Cleaner_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="JCC" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Dọn rác &amp; bộ nhớ đệm" FontSize="9" Opacity="0.78"/></StackPanel></Button>
-                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Gaming_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="GFX" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Game &amp; đồ họa" FontSize="9" Opacity="0.78"/></StackPanel></Button>
-                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Network_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="NET" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Chẩn đoán mạng" FontSize="9" Opacity="0.78"/></StackPanel></Button>
-                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Repair_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="WREP" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Sửa lỗi Windows" FontSize="9" Opacity="0.78"/></StackPanel></Button>
-                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Restore_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="REST" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Trung tâm khôi phục" FontSize="9" Opacity="0.78"/></StackPanel></Button>
-                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="CpuFix_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="CPU" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Kiểm tra CPU" FontSize="9" Opacity="0.78"/></StackPanel></Button>
-                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Disk_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="DISK" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Sức khỏe &amp; tối ưu ổ đĩa" FontSize="9" Opacity="0.78"/></StackPanel></Button>
-                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="License_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="SEC" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Bản quyền &amp; bảo mật" FontSize="9" Opacity="0.78"/></StackPanel></Button>
-                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Drivers_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="DRV" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Quét trình điều khiển" FontSize="9" Opacity="0.78"/></StackPanel></Button>
-                            <Separator Background="#334155" Margin="4,8,4,8"/>
-                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Update_Click"><StackPanel><TextBlock Style="{StaticResource NavLabel}" Text="UPDATE" FontWeight="Bold" FontSize="12"/><TextBlock Style="{StaticResource NavLabel}" Text="Cập nhật ứng dụng" FontSize="9" Opacity="0.78"/></StackPanel></Button>
+                            <Button x:Name="DashboardNavButton" Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Dashboard_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE80F;" FontFamily="Segoe MDL2 Assets" FontSize="16" Width="28"/><TextBlock Text="Dashboard" VerticalAlignment="Center"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Services_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="16" Width="28"/><TextBlock Text="Quản lý dịch vụ" VerticalAlignment="Center"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Cleaner_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE74D;" FontFamily="Segoe MDL2 Assets" FontSize="16" Width="28"/><TextBlock Text="Dọn rác &amp; cache" VerticalAlignment="Center"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Gaming_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7FC;" FontFamily="Segoe MDL2 Assets" FontSize="16" Width="28"/><TextBlock Text="Game &amp; đồ họa" VerticalAlignment="Center"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Network_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE774;" FontFamily="Segoe MDL2 Assets" FontSize="16" Width="28"/><TextBlock Text="Chẩn đoán mạng" VerticalAlignment="Center"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Repair_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE90F;" FontFamily="Segoe MDL2 Assets" FontSize="16" Width="28"/><TextBlock Text="Sửa lỗi Windows" VerticalAlignment="Center"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Restore_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="16" Width="28"/><TextBlock Text="Trung tâm khôi phục" VerticalAlignment="Center"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="CpuFix_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE9D9;" FontFamily="Segoe MDL2 Assets" FontSize="16" Width="28"/><TextBlock Text="Kiểm tra CPU" VerticalAlignment="Center"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Disk_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xEDA2;" FontFamily="Segoe MDL2 Assets" FontSize="16" Width="28"/><TextBlock Text="Sức khỏe ổ đĩa" VerticalAlignment="Center"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="License_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE72E;" FontFamily="Segoe MDL2 Assets" FontSize="16" Width="28"/><TextBlock Text="Bản quyền &amp; bảo mật" VerticalAlignment="Center"/></StackPanel></Button>
+                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Drivers_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7F4;" FontFamily="Segoe MDL2 Assets" FontSize="16" Width="28"/><TextBlock Text="Trình điều khiển" VerticalAlignment="Center"/></StackPanel></Button>
+                            <Separator Background="#334155" Margin="5,8"/>
+                            <Button Style="{StaticResource NavButton}" PreviewMouseLeftButtonDown="NavButton_PreviewMouseLeftButtonDown" Click="Update_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE777;" FontFamily="Segoe MDL2 Assets" FontSize="16" Width="28"/><TextBlock Text="Trung tâm cập nhật" VerticalAlignment="Center"/></StackPanel></Button>
                         </StackPanel>
                     </ScrollViewer>
-                    <Border Grid.Row="2" Background="{StaticResource AppBackground}" BorderBrush="#2B3648" BorderThickness="1" CornerRadius="9" Padding="10" Margin="2,12,2,1">
+                    <Border Grid.Row="2" Background="#141D2D" CornerRadius="10" Padding="10" Margin="2,10,2,1">
                         <StackPanel>
-                            <TextBlock Text="CHĂM SÓC HỆ THỐNG" Foreground="#F59E0B" FontSize="10" FontWeight="Bold"/>
-                            <TextBlock Text="Xem lại thay đổi trước khi áp dụng." Foreground="#D1D5DB" FontSize="10" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                            <TextBlock Text="CHĂM SÓC HỆ THỐNG" Foreground="#F59E0B" FontSize="9" FontWeight="Bold"/>
+                            <TextBlock Text="Kiểm tra trước khi áp dụng thay đổi." Foreground="#CBD5E1" FontSize="10" TextWrapping="Wrap" Margin="0,4,0,0"/>
                         </StackPanel>
                     </Border>
                 </Grid>
             </Border>
 
-            <Border x:Name="ContentCard" Grid.Column="1" Background="{StaticResource ContentGradient}" BorderBrush="#2B3648" BorderThickness="1" CornerRadius="12" Padding="16" Opacity="1" RenderTransformOrigin="0.5,0.5">
-                <Border.RenderTransform><TranslateTransform x:Name="PageTransitionOffset" Y="0"/></Border.RenderTransform>
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
-                    <StackPanel Grid.Row="0" Margin="0,0,0,10">
-                        <TextBlock x:Name="PageTitle" Text="Dashboard" FontSize="22" FontWeight="Bold" Foreground="#E5E7EB"/>
-                        <TextBlock x:Name="PageDescription" Text="Theo dõi bộ nhớ và các tiến trình đang sử dụng tài nguyên nhiều nhất." Foreground="#9CA3AF" Margin="0,4,0,0" FontSize="11"/>
-                        <Border Height="2" Width="48" Background="#6F8EAD" HorizontalAlignment="Left" CornerRadius="1" Margin="0,9,0,0"/>
-                    </StackPanel>
-                    <Border Grid.Row="1" Background="{StaticResource AppBackground}" BorderBrush="#2B3648" BorderThickness="1" CornerRadius="8" Padding="8" Margin="0,0,0,7">
-                        <TextBlock x:Name="ActionHint" Text="Chọn một chức năng ở thanh điều hướng bên trái." TextWrapping="Wrap" Foreground="#CBD5E1" FontSize="11"/>
-                    </Border>
-                    <WrapPanel Grid.Row="2" x:Name="ActionPanel" Margin="0,0,0,8"/>
-                    <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False">
-                        <StackPanel>
-                            <Border x:Name="DashboardMeters" Background="#202329" BorderBrush="Transparent" BorderThickness="0" CornerRadius="14" Padding="14" Margin="0,0,0,12">
-                                <Grid HorizontalAlignment="Stretch">
-                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-                                    <Button Style="{StaticResource GaugeActionButton}" ToolTip="Tối ưu RAM an toàn" Click="RamGauge_Click"><local:CircularGauge x:Name="MainRamGauge" Label="RAM" ValueText="--%" DetailText="Click to optimize memory" GaugeSize="190" StrokeThickness="13" Accent="#45D6C5" HorizontalAlignment="Center"/></Button>
-                                    <Button Grid.Column="1" Style="{StaticResource GaugeActionButton}" ToolTip="Kiểm tra CPU" Click="CpuGauge_Click"><local:CircularGauge x:Name="MainCpuGauge" Label="CPU" ValueText="--%" DetailText="Click to inspect CPU" GaugeSize="190" StrokeThickness="13" Accent="#A78BFA" HorizontalAlignment="Center"/></Button>
-                                    <Button Grid.Column="2" Style="{StaticResource GaugeActionButton}" ToolTip="Chẩn đoán GPU" Click="GpuGauge_Click"><local:CircularGauge x:Name="MainGpuGauge" Label="GPU" ValueText="--%" DetailText="Click to inspect GPU" GaugeSize="190" StrokeThickness="13" Accent="#6F8EAD" HorizontalAlignment="Center"/></Button>
-                                    <Button Grid.Column="3" Style="{StaticResource GaugeActionButton}" ToolTip="Kiểm tra sức khỏe SSD và tối ưu ổ đĩa" Click="SsdGauge_Click"><local:CircularGauge x:Name="MainSsdGauge" Label="SSD HEALTH" ValueText="N/A" DetailText="Click to check health" GaugeSize="170" StrokeThickness="12" Accent="#F59E0B" HorizontalAlignment="Center"/></Button>
-                                </Grid>
-                            </Border>
-                            <Border x:Name="CrackUninstallPanel" Visibility="Collapsed" Background="#26364B" BorderBrush="Transparent" BorderThickness="0" CornerRadius="9" Padding="12" Margin="0,0,0,10">
-                                <StackPanel>
-                                    <TextBlock Text="GỠ KHÓA KÍCH HOẠT ĐÁNG NGỜ" Foreground="#67D5F2" FontSize="13" FontWeight="Bold"/>
-                                    <TextBlock Text="Chỉ hiển thị sản phẩm có key đáng ngờ đủ điều kiện xem xét. Mỗi key đều được hiển thị thông tin và yêu cầu xác nhận riêng trước khi gỡ." Foreground="#CBD5E1" FontSize="11" TextWrapping="Wrap" Margin="0,5,0,9"/>
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                        <Button x:Name="UninstallCrackKeysButton" Tag="WINDOWS" Content="GỠ KEY WINDOWS" Click="UninstallCrackKeys_Click" MinWidth="150" Margin="0,0,8,0" Background="#3A2630" BorderBrush="#A85A68" Foreground="#FFE4E6"/>
-                                        <Button x:Name="UninstallOfficeCrackKeyButton" Tag="OFFICE" Content="GỠ KEY OFFICE" Click="UninstallCrackKeys_Click" MinWidth="150" Background="#3A2630" BorderBrush="#A85A68" Foreground="#FFE4E6"/>
-                                    </StackPanel>
-                                </StackPanel>
-                            </Border>
-                            <DataGrid x:Name="ProcessGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" Visibility="Visible" Height="300" Margin="0,4,0,10">
-                                <DataGrid.Columns>
-                                    <DataGridTextColumn Header="PROCESS" Binding="{Binding Name}" Width="*"/>
-                                    <DataGridTextColumn Header="PID" Binding="{Binding Id}" Width="75"/>
-                                    <DataGridTextColumn Header="RAM (MB)" Binding="{Binding RamMb}" Width="100"/>
-                                </DataGrid.Columns>
-                            </DataGrid>
-                            <TextBox x:Name="OutputBox" Visibility="Collapsed" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="#111C30" Foreground="#E5E7EB" BorderBrush="#334155" BorderThickness="1" Padding="14" MinHeight="180" FontFamily="Segoe UI" FontSize="12"/>
-                            <Border x:Name="ProgressPanel" Visibility="Collapsed" Background="{StaticResource AppBackground}" BorderBrush="#2B3648" BorderThickness="1" CornerRadius="9" Padding="14" Margin="0,12,0,12" HorizontalAlignment="Stretch" MinHeight="58">
-                                <StackPanel>
-                                    <DockPanel Margin="0,0,0,7">
-                                        <TextBlock x:Name="ProgressLabel" Text="Sẵn sàng" Foreground="#FFFFFF" FontSize="12" FontWeight="SemiBold"/>
-                                        <TextBlock x:Name="ProgressPercent" Text="0%" Foreground="#FFFFFF" FontWeight="Bold" FontSize="12" DockPanel.Dock="Right"/>
-                                    </DockPanel>
-                                    <ProgressBar x:Name="OperationProgress" Minimum="0" Maximum="100" Value="0" Height="10" Background="#414854" Foreground="#F59E0B" BorderThickness="0"/>
-                                </StackPanel>
-                            </Border>
-                            <Button x:Name="UpdateInstallButton" Content="Tải Và Cài Đặt" Style="{StaticResource UpdateInstallButtonStyle}"
-                                    Click="UpdateInstall_Click" HorizontalAlignment="Right" MinWidth="180" Margin="0,12,0,4"
-                                    Visibility="Collapsed" IsEnabled="False"
-                                    ToolTip="Chỉ bật khi có phiên bản mới."/>
+            <!-- Main workspace -->
+            <Grid Grid.Column="1">
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                <Border x:Name="MiniMetricsPanel" Grid.Row="0" Visibility="Collapsed" Background="#111B2B" BorderBrush="#263246" BorderThickness="1" CornerRadius="12" Padding="7" Margin="0,0,0,10">
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                        <local:CircularGauge x:Name="MiniRamGauge" Label="RAM" ValueText="--%" DetailText="Bộ nhớ" GaugeSize="72" StrokeThickness="6" Accent="#38BDF8" HorizontalAlignment="Center"/>
+                        <local:CircularGauge x:Name="MiniCpuGauge" Grid.Column="1" Label="CPU" ValueText="--%" DetailText="Bộ xử lý" GaugeSize="72" StrokeThickness="6" Accent="#F59E0B" HorizontalAlignment="Center"/>
+                        <local:CircularGauge x:Name="MiniGpuGauge" Grid.Column="2" Label="GPU" ValueText="--%" DetailText="Đồ họa NVIDIA" GaugeSize="72" StrokeThickness="6" Accent="#22C55E" HorizontalAlignment="Center"/>
+                        <local:CircularGauge x:Name="MiniSsdGauge" Grid.Column="3" Label="SSD" ValueText="N/A" DetailText="Ổ đĩa" GaugeSize="72" StrokeThickness="6" Accent="#A78BFA" HorizontalAlignment="Center"/>
+                    </Grid>
+                </Border>
+
+                <Border x:Name="ContentCard" Grid.Row="1" Background="#101827" BorderBrush="#263246" BorderThickness="1" CornerRadius="15" Padding="16" Opacity="1" RenderTransformOrigin="0.5,0.5">
+                    <Border.RenderTransform><TranslateTransform x:Name="PageTransitionOffset" Y="0"/></Border.RenderTransform>
+                    <Grid>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <StackPanel Grid.Row="0" Margin="0,0,0,10">
+                            <TextBlock x:Name="PageTitle" Text="Chào mừng bạn đến với Windows Toolkit!" FontSize="22" FontWeight="Bold" Foreground="#F8FAFC"/>
+                            <TextBlock x:Name="PageDescription" Text="Công cụ tối ưu hệ thống, nâng cao hiệu suất và bảo vệ Windows của bạn." Foreground="#AAB6C8" Margin="0,4,0,0" FontSize="12" TextWrapping="Wrap"/>
+                            <Border Height="2" Width="46" Background="#F97316" HorizontalAlignment="Left" CornerRadius="1" Margin="0,9,0,0"/>
                         </StackPanel>
-                    </ScrollViewer>
-                    <Border Grid.Row="4" BorderBrush="Transparent" BorderThickness="0" Padding="0,9,0,0" Margin="0,7,0,0">
-                        <TextBlock x:Name="StatusText" Text="Sẵn sàng" Foreground="#FFFFFF" FontSize="11"/>
-                    </Border>
-                </Grid>
+                        <Border Grid.Row="1" Background="#151F30" CornerRadius="9" Padding="9" Margin="0,0,0,8">
+                            <TextBlock x:Name="ActionHint" Text="Chọn một chức năng ở thanh điều hướng bên trái." TextWrapping="Wrap" Foreground="#CBD5E1" FontSize="11"/>
+                        </Border>
+                        <WrapPanel Grid.Row="2" x:Name="ActionPanel" Margin="0,0,0,8"/>
+                        <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False">
+                            <StackPanel>
+                                <Border x:Name="DashboardMeters" Background="#121D2D" BorderBrush="Transparent" BorderThickness="0" CornerRadius="13" Padding="10" Margin="0,0,0,10">
+                                    <Grid HorizontalAlignment="Stretch">
+                                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                        <Button Style="{StaticResource GaugeActionButton}" ToolTip="Tối ưu RAM an toàn" Click="RamGauge_Click"><local:CircularGauge x:Name="MainRamGauge" Label="RAM" ValueText="--%" DetailText="Bộ nhớ đang sử dụng" GaugeSize="170" StrokeThickness="12" Accent="#38BDF8" HorizontalAlignment="Center"/></Button>
+                                        <Button Grid.Column="1" Style="{StaticResource GaugeActionButton}" ToolTip="Kiểm tra CPU" Click="CpuGauge_Click"><local:CircularGauge x:Name="MainCpuGauge" Label="CPU" ValueText="--%" DetailText="Bộ xử lý" GaugeSize="170" StrokeThickness="12" Accent="#F59E0B" HorizontalAlignment="Center"/></Button>
+                                        <Button Grid.Column="2" Style="{StaticResource GaugeActionButton}" ToolTip="Chẩn đoán GPU" Click="GpuGauge_Click"><local:CircularGauge x:Name="MainGpuGauge" Label="GPU" ValueText="--%" DetailText="Đồ họa NVIDIA" GaugeSize="170" StrokeThickness="12" Accent="#22C55E" HorizontalAlignment="Center"/></Button>
+                                    </Grid>
+                                </Border>
+                                <Border x:Name="CrackUninstallPanel" Visibility="Collapsed" Background="#26364B" BorderBrush="Transparent" BorderThickness="0" CornerRadius="9" Padding="12" Margin="0,0,0,10">
+                                    <StackPanel>
+                                        <TextBlock Text="GỠ KHÓA KÍCH HOẠT ĐÁNG NGỜ" Foreground="#67D5F2" FontSize="13" FontWeight="Bold"/>
+                                        <TextBlock Text="Chỉ hiển thị sản phẩm có key đáng ngờ đủ điều kiện xem xét. Mỗi key đều được hiển thị thông tin và yêu cầu xác nhận riêng trước khi gỡ." Foreground="#CBD5E1" FontSize="11" TextWrapping="Wrap" Margin="0,5,0,9"/>
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                            <Button x:Name="UninstallCrackKeysButton" Tag="WINDOWS" Content="GỠ KEY WINDOWS" Click="UninstallCrackKeys_Click" MinWidth="150" Margin="0,0,8,0" Background="#3A2630" BorderBrush="#A85A68" Foreground="#FFE4E6"/>
+                                            <Button x:Name="UninstallOfficeCrackKeyButton" Tag="OFFICE" Content="GỠ KEY OFFICE" Click="UninstallCrackKeys_Click" MinWidth="150" Background="#3A2630" BorderBrush="#A85A68" Foreground="#FFE4E6"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                                <DataGrid x:Name="ProcessGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" Visibility="Visible" Height="270" Margin="0,4,0,10">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="TIẾN TRÌNH" Binding="{Binding Name}" Width="*"/>
+                                        <DataGridTextColumn Header="PID" Binding="{Binding Id}" Width="75"/>
+                                        <DataGridTextColumn Header="RAM (MB)" Binding="{Binding RamMb}" Width="100"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBox x:Name="OutputBox" Visibility="Collapsed" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="#111C30" Foreground="#E5E7EB" BorderBrush="#334155" BorderThickness="1" Padding="14" MinHeight="180" FontFamily="Segoe UI" FontSize="12"/>
+                                <Border x:Name="ProgressPanel" Visibility="Collapsed" Background="#151F30" BorderBrush="#263246" BorderThickness="1" CornerRadius="9" Padding="14" Margin="0,12,0,12" HorizontalAlignment="Stretch" MinHeight="58">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,7">
+                                            <TextBlock x:Name="ProgressLabel" Text="Sẵn sàng" Foreground="#FFFFFF" FontSize="12" FontWeight="SemiBold"/>
+                                            <TextBlock x:Name="ProgressPercent" Text="0%" Foreground="#FFFFFF" FontWeight="Bold" FontSize="12" DockPanel.Dock="Right"/>
+                                        </DockPanel>
+                                        <ProgressBar x:Name="OperationProgress" Minimum="0" Maximum="100" Value="0" Height="10" Background="#414854" Foreground="#F97316" BorderThickness="0"/>
+                                    </StackPanel>
+                                </Border>
+                                <Button x:Name="UpdateInstallButton" Content="Tải và cài đặt bản cập nhật" Style="{StaticResource UpdateInstallButtonStyle}"
+                                        Click="UpdateInstall_Click" HorizontalAlignment="Right" MinWidth="220" Margin="0,12,0,4"
+                                        Visibility="Collapsed" IsEnabled="False"
+                                        ToolTip="Chỉ bật khi có phiên bản mới."/>
+                            </StackPanel>
+                        </ScrollViewer>
+                        <TextBlock x:Name="StatusText" Grid.Row="4" Text="Sẵn sàng" Foreground="#CBD5E1" FontSize="10" Margin="0,8,0,0"/>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- System status and quick actions -->
+            <Border Grid.Column="2" Background="#111B2B" BorderBrush="#263246" BorderThickness="1" CornerRadius="15" Padding="13" Margin="12,0,0,0">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="2,2,0,12">
+                            <TextBlock Text="&#xE7C1;" FontFamily="Segoe MDL2 Assets" Foreground="#F97316" FontSize="20" Margin="0,0,9,0"/>
+                            <TextBlock Text="Trạng thái hệ thống" Foreground="#F8FAFC" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <Border Background="#172638" CornerRadius="9" Padding="10" Margin="0,0,0,7">
+                            <StackPanel>
+                                <TextBlock Text="&#xE930;  RAM / CPU / GPU" FontFamily="Segoe MDL2 Assets" Foreground="#CBD5E1" FontSize="11"/>
+                                <TextBlock Text="Theo dõi trực tiếp tại các vòng tròn bên trái." Foreground="#94A3B8" FontSize="10" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Background="#172638" CornerRadius="9" Padding="10" Margin="0,0,0,7">
+                            <StackPanel>
+                                <TextBlock Text="&#xE9F9;  Sức khỏe ổ đĩa" Foreground="#CBD5E1" FontSize="11"/>
+                                <Button Style="{StaticResource GaugeActionButton}" HorizontalAlignment="Stretch" Click="SsdGauge_Click" Margin="0,5,0,0">
+                                    <local:CircularGauge x:Name="MainSsdGauge" Label="SSD HEALTH" ValueText="N/A" DetailText="Nhấn để kiểm tra ổ đĩa" GaugeSize="142" StrokeThickness="10" Accent="#A78BFA" HorizontalAlignment="Center"/>
+                                </Button>
+                            </StackPanel>
+                        </Border>
+                        <Separator Background="#334155" Margin="0,9,0,12"/>
+                        <StackPanel Orientation="Horizontal" Margin="2,0,0,10">
+                            <TextBlock Text="&#xE945;" FontFamily="Segoe MDL2 Assets" Foreground="#F97316" FontSize="18" Margin="0,0,9,0"/>
+                            <TextBlock Text="Thao tác nhanh" Foreground="#F8FAFC" FontSize="15" FontWeight="Bold" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                            <Button Grid.Row="0" Grid.Column="0" Content="🚀  Tối ưu RAM" Click="RamGauge_Click" Margin="0,0,5,7" Padding="8,11"/>
+                            <Button Grid.Row="0" Grid.Column="1" Content="🛠  Sửa Windows" Click="Repair_Click" Margin="5,0,0,7" Padding="8,11"/>
+                            <Button Grid.Row="1" Grid.Column="0" Content="💽  Kiểm tra ổ đĩa" Click="SsdGauge_Click" Margin="0,0,5,7" Padding="8,11"/>
+                            <Button Grid.Row="1" Grid.Column="1" Content="🔄  Cập nhật" Click="Update_Click" Margin="5,0,0,7" Padding="8,11"/>
+                            <Button Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2" Content="🌐  Chẩn đoán mạng" Click="Network_Click" Margin="0,0,0,7" Padding="8,11"/>
+                        </Grid>
+                        <Separator Background="#334155" Margin="0,8,0,10"/>
+                        <TextBlock Text="Design by Andiez" Foreground="#F59E0B" FontSize="11" FontWeight="SemiBold"/>
+                        <TextBlock Text="Windows Toolkit • Bản quyền và bảo mật hệ thống" Foreground="#94A3B8" FontSize="9" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                    </StackPanel>
+                </ScrollViewer>
             </Border>
         </Grid>
 
-        <Grid Grid.Row="3" Margin="4,12,4,0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0" Text="Thay đổi thiết lập Windows luôn cần xác nhận. Chỉ lưu bản sao lưu cần thiết để có thể khôi phục."
-                       Foreground="#B8C0CC" FontSize="10" VerticalAlignment="Center"/>
+        <Grid Grid.Row="2" Margin="4,8,4,0">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="Chỉ áp dụng thay đổi hệ thống sau khi đã xem xét và xác nhận."
+                       Foreground="#94A3B8" FontSize="9" VerticalAlignment="Center"/>
             <TextBlock x:Name="VersionText" Grid.Column="1" Text="Phiên bản"
-                       Foreground="#536A80" FontSize="10" FontWeight="SemiBold"
+                       Foreground="#64748B" FontSize="9" FontWeight="SemiBold"
                        HorizontalAlignment="Right" VerticalAlignment="Center" Margin="16,0,0,0"/>
         </Grid>
     </Grid>

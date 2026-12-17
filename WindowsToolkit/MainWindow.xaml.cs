@@ -666,13 +666,16 @@ public partial class MainWindow : Window
         SetPage("Chẩn đoán mạng", "Kiểm tra phân giải DNS, ping và khả năng kết nối Internet.", "Một số mạng có thể chặn ping dù HTTPS vẫn hoạt động. Đổi DNS Google có thể giúp xử lý lỗi phân giải tên miền nhưng không đảm bảo khắc phục mọi sự cố tuyến mạng hoặc máy chủ Steam. Cấu hình DNS cần quyền Quản trị viên và sẽ sao lưu thiết lập cũ.");
         AddAction("Kiểm tra ping Google.com", async () => ShowOutput(await _tools.NetworkTestAsync()));
         AddAction("Mở cài đặt mạng", () => Process.Start(new ProcessStartInfo("ms-settings:network-status") { UseShellExecute = true }));
-        AddAction("Cấu hình DNS để vào Steam", async () =>
+        AddAsyncAction("Cấu hình DNS để vào Steam", async progress =>
         {
-            if (!Confirm("Cấu hình DNS Google cho tất cả card mạng vật lý đang kết nối?\r\n\r\nIPv4: 8.8.8.8 / 8.8.4.4\r\nIPv6: 2001:4860:4860::8888 / 2001:4860:4860::8844\r\n\r\nWindows Toolkit sẽ lưu DNS hiện tại trước khi thay đổi. Cần quyền Administrator."))
-                return;
-            try { ShowOutput(await _tools.ConfigureGoogleDnsAsync()); }
-            catch (Exception ex) { ShowOutput("DNS CONFIGURATION FAILED\r\n" + ex.Message); }
-        });
+            progress.Report("5|Đang kiểm tra quyền quản trị viên...");
+            if (!IsAdministrator())
+                throw new InvalidOperationException("Hãy chạy Windows Toolkit bằng quyền Quản trị viên để thay đổi DNS.");
+            progress.Report("20|Đang sao lưu DNS hiện tại và kiểm tra card mạng...");
+            var result = await _tools.ConfigureGoogleDnsAsync();
+            progress.Report("100|Đã cấu hình DNS và làm mới bộ nhớ đệm DNS.");
+            return result;
+        }, true);
     }
     private void Repair_Click(object s, RoutedEventArgs e)
     {

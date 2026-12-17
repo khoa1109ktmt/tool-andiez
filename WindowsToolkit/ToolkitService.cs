@@ -233,9 +233,60 @@ public sealed class ToolkitService
     }
     private IEnumerable<string> GetCachePaths()
     {
-        foreach (var p in CachePaths) yield return p;
-        foreach (var root in new[] { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Google", "Chrome", "User Data"), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "Edge", "User Data") })
-            if (Directory.Exists(root)) foreach (var profile in Directory.EnumerateDirectories(root)) foreach (var leaf in new[] { "Cache", "Code Cache", "GPUCache" }) yield return Path.Combine(profile, leaf);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var path in CachePaths)
+            if (seen.Add(path)) yield return path;
+
+        // Discover common regenerable cache folders in standard application-data locations.
+        // Do not scan Documents, Downloads, application install folders, or user profile roots.
+        var cacheFolderNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "Cache", "Caches", "Code Cache", "GPUCache", "ShaderCache",
+            "DawnCache", "GrShaderCache", "Media Cache"
+        };
+        var roots = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData)
+        }.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var root in roots)
+        {
+            var pending = new Stack<(string Path, int Depth)>();
+            pending.Push((root, 0));
+            while (pending.Count > 0)
+            {
+                var current = pending.Pop();
+                if (current.Depth >= 10) continue;
+                string[] children;
+                try { children = Directory.GetDirectories(current.Path); }
+                catch { continue; }
+
+                foreach (var child in children)
+                {
+                    string? discoveredCache = null;
+                    string? nextDirectory = null;
+                    try
+                    {
+                        var info = new DirectoryInfo(child);
+                        if ((info.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                        if (cacheFolderNames.Contains(info.Name))
+                            discoveredCache = info.FullName;
+                        else
+                            nextDirectory = info.FullName;
+                    }
+                    catch { }
+
+                    if (discoveredCache is not null)
+                    {
+                        if (seen.Add(discoveredCache)) yield return discoveredCache;
+                    }
+                    else if (nextDirectory is not null)
+                        pending.Push((nextDirectory, current.Depth + 1));
+                }
+            }
+        }
     }
     public string ClearGpuCache(IProgress<string>? progress = null)
     {

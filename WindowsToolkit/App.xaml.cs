@@ -1,4 +1,6 @@
 using System.Windows;
+using Application = System.Windows.Application;
+using MessageBox = System.Windows.MessageBox;
 using System.Windows.Threading;
 
 namespace WindowsToolkit;

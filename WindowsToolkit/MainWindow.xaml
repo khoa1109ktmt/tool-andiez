@@ -4,7 +4,7 @@
         xmlns:local="clr-namespace:WindowsToolkit"
         Title="Windows Toolkit" Height="820" Width="1280" MinHeight="700" MinWidth="1050"
         WindowStartupLocation="CenterScreen" Background="{StaticResource AppBackground}"
-        Foreground="#E5E7EB" FontFamily="Segoe UI">
+        Foreground="#E5E7EB" FontFamily="Segoe UI" Closing="Window_Closing">
     <Window.Resources>
         <SolidColorBrush x:Key="PanelGradient" Color="#1D2D45"/>
         <SolidColorBrush x:Key="PanelSoftGradient" Color="#22334D"/>

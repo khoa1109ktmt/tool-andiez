@@ -218,9 +218,9 @@ public partial class MainWindow : Window
                     {
                         percent = Math.Clamp(percent, 0, 100);
                         OperationProgress.Value = percent; ProgressPercent.Text = $"{percent}%";
-                        ProgressLabel.Text = match.Groups[2].Value; StatusText.Text = "Đang thực hiện thao tác...";
+                        ProgressLabel.Text = RemoveInlinePercent(match.Groups[2].Value); StatusText.Text = "Đang thực hiện thao tác...";
                     }
-                    else { ProgressLabel.Text = message; StatusText.Text = "Đang thực hiện thao tác..."; }
+                    else { ProgressLabel.Text = RemoveInlinePercent(message); StatusText.Text = "Đang thực hiện thao tác..."; }
                 });
                 var result = await action(progress);
                 OperationProgress.Value = 100; ProgressPercent.Text = "100%";
@@ -308,10 +308,10 @@ public partial class MainWindow : Window
                     percent = Math.Clamp(percent, 0, 100);
                     OperationProgress.Value = percent;
                     ProgressPercent.Text = $"{percent}%";
-                    ProgressLabel.Text = match.Groups[2].Value;
+                    ProgressLabel.Text = RemoveInlinePercent(match.Groups[2].Value);
                     StatusText.Text = "Đang tối ưu ổ đĩa...";
                 }
-                else ProgressLabel.Text = message;
+                else ProgressLabel.Text = RemoveInlinePercent(message);
             });
             var result = await _tools.OptimizeDrivesAsync(progress);
             ShowOutput(result);
@@ -1011,6 +1011,11 @@ public partial class MainWindow : Window
                 UpdateInstallButton.IsEnabled = true;
         }
     }
+
+    // Numeric progress is displayed only by ProgressPercent. Remove inline percentages
+    // from descriptive labels so operations cannot render two competing percentage values.
+    private static string RemoveInlinePercent(string message) =>
+        Regex.Replace(message, @"\b\d{1,3}(?:[.,]\d+)?\s*%", "").Trim();
 
     private static bool Confirm(string message) => MessageBox.Show(message, "Windows Toolkit confirmation", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
 }

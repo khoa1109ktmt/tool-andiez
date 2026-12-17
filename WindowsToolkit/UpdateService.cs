@@ -3,6 +3,7 @@ using System.IO;
 using System.Net.Http;
 using System.Reflection;
 using System.Security.Cryptography;
+using System.Xml.Linq;
 
 namespace WindowsToolkit;
 
@@ -74,7 +75,7 @@ public sealed class UpdateService
                 var segments = finalUri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
                 if (segments.Length >= 2 &&
                     string.Equals(segments[^2], "tag", StringComparison.OrdinalIgnoreCase))
-                    return (Uri.UnescapeDataString(segments[^1]), string.Empty);
+                    return (System.Uri.UnescapeDataString(segments[^1]), string.Empty);
 
                 pageError = $"GitHub Releases redirected to an unexpected URL: {finalUri}";
             }
@@ -129,7 +130,9 @@ public sealed class UpdateService
                         value.Contains("/releases/tag/", StringComparison.OrdinalIgnoreCase));
                 if (!string.IsNullOrWhiteSpace(href))
                 {
-                    var segments = new Uri(href, UriKind.Absolute).AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+                    if (!System.Uri.TryCreate(href, System.UriKind.Absolute, out var feedUri))
+                        throw new InvalidOperationException("GitHub Releases Atom feed returned an invalid tag URL.");
+                    var segments = feedUri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
                     if (segments.Length >= 2)
                         return (Uri.UnescapeDataString(segments[^1]), entry?.Element(atom + "content")?.Value ?? string.Empty);
                 }

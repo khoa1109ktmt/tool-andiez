@@ -365,6 +365,8 @@ public partial class MainWindow : Window
         MiniCpuGauge.DetailText = $"Temp {FormatCpuTemperature(cpuTemperature)}";
         UpdateGauge(MiniSsdGauge, _cachedDiskSnapshot.HealthAvailable ? _cachedDiskSnapshot.Health : double.NaN, _cachedDiskSnapshot.ValueText, _cachedDiskSnapshot.Detail);
         UpdateGauge(MainSsdGauge, _cachedDiskSnapshot.HealthAvailable ? _cachedDiskSnapshot.Health : double.NaN, _cachedDiskSnapshot.ValueText, _cachedDiskSnapshot.Detail);
+        ApplyDiskGaugeText(MiniSsdGauge, _cachedDiskSnapshot.Detail);
+        ApplyDiskGaugeText(MainSsdGauge, _cachedDiskSnapshot.Detail);
         MiniSsdGauge.Label = MainSsdGauge.Label = _cachedDiskSnapshot.Label + " HEALTH";
         ProcessGrid.Visibility = Visibility.Collapsed;
         StatusText.Text = "Đã cập nhật • " + DateTime.Now.ToString("HH:mm:ss");
@@ -374,6 +376,21 @@ public partial class MainWindow : Window
         gauge.Percent = Math.Clamp(percent, 0, 100);
         gauge.ValueText = value;
         gauge.DetailText = detail;
+    }
+
+    private static void ApplyDiskGaugeText(CircularGauge gauge, string detail)
+    {
+        var parts = detail.Split(" • ", 2, StringSplitOptions.None);
+        if (parts.Length == 2)
+        {
+            gauge.SecondaryText = parts[0];
+            gauge.DetailText = parts[1];
+        }
+        else
+        {
+            gauge.SecondaryText = string.Empty;
+            gauge.DetailText = detail;
+        }
     }
 
     private async Task RefreshLiveMetricsAsync()
@@ -405,13 +422,15 @@ public partial class MainWindow : Window
             var disk = snapshot.disk;
             UpdateGauge(MiniSsdGauge, disk.HealthAvailable ? disk.Health : double.NaN, disk.ValueText, disk.Detail);
             UpdateGauge(MainSsdGauge, disk.HealthAvailable ? disk.Health : double.NaN, disk.ValueText, disk.Detail);
+            ApplyDiskGaugeText(MiniSsdGauge, disk.Detail);
+            ApplyDiskGaugeText(MainSsdGauge, disk.Detail);
             MiniSsdGauge.Label = MainSsdGauge.Label = disk.Label + " HEALTH";
             var gpuText = gpu.Available ? $"{gpu.Usage:0}%" : "N/A";
             var gpuDetail = gpu.Available
-                ? $"{gpu.Temperature:0} °C • VRAM {gpu.MemoryUsed:0}/{gpu.MemoryTotal:0} MB • Driver {gpu.DriverVersion}"
-                : $"Driver telemetry unavailable • {gpu.DriverVersion}";
+                ? $"{gpu.Temperature:0} °C • VRAM {gpu.MemoryUsed:0}/{gpu.MemoryTotal:0} MB"
+                : "Thông số GPU chưa khả dụng";
             UpdateGauge(MiniGpuGauge, gpu.Available ? gpu.Usage : double.NaN, gpuText,
-                gpu.Available ? $"{gpu.Temperature:0} °C • VRAM {gpu.MemoryUsed:0}/{gpu.MemoryTotal:0} MB" : gpu.DriverVersion);
+                gpu.Available ? $"{gpu.Temperature:0} °C • VRAM {gpu.MemoryUsed:0}/{gpu.MemoryTotal:0} MB" : "Thông số GPU chưa khả dụng");
             MiniGpuGauge.SecondaryText = gpu.Name;
             UpdateGauge(MainGpuGauge, gpu.Available ? gpu.Usage : double.NaN, gpuText, gpuDetail);
             MainGpuGauge.SecondaryText = gpu.Name;

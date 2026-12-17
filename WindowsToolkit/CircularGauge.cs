@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
+using Size = System.Windows.Size;
+using Brush = System.Windows.Media.Brush;
 
 namespace WindowsToolkit;
 

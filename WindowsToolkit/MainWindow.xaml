@@ -364,7 +364,7 @@
                                         </Grid>
                                         <UniformGrid Columns="4">
                                             <Button Tag="https://www.hwinfo.com/download/" Click="OpenToolLink_Click" Margin="3" Padding="9" MinHeight="76" Background="#1B2A40" ToolTip="HWiNFO - giám sát cảm biến và thông tin phần cứng">
-                                                <StackPanel><TextBlock Text="HWiNFO" Foreground="#F8FAFC" FontWeight="Bold" FontSize="12"/><TextBlock Text="Sensor & Hardware" Foreground="#F59E0B" FontSize="9" Margin="0,5,0,0"/><TextBlock Text="Nhiệt độ • điện áp • quạt" Foreground="#94A3B8" FontSize="9" TextWrapping="Wrap"/></StackPanel>
+                                                <StackPanel><TextBlock Text="HWiNFO" Foreground="#F8FAFC" FontWeight="Bold" FontSize="12"/><TextBlock Text="Sensor &amp; Hardware" Foreground="#F59E0B" FontSize="9" Margin="0,5,0,0"/><TextBlock Text="Nhiệt độ • điện áp • quạt" Foreground="#94A3B8" FontSize="9" TextWrapping="Wrap"/></StackPanel>
                                             </Button>
                                             <Button Tag="https://www.hdsentinel.com/download.php" Click="OpenToolLink_Click" Margin="3" Padding="9" MinHeight="76" Background="#1B2A40" ToolTip="Hard Disk Sentinel - theo dõi sức khỏe HDD/SSD">
                                                 <StackPanel><TextBlock Text="HDD Sentinel" Foreground="#F8FAFC" FontWeight="Bold" FontSize="12"/><TextBlock Text="Drive Health" Foreground="#F59E0B" FontSize="9" Margin="0,5,0,0"/><TextBlock Text="Sức khỏe • nhiệt độ • SMART" Foreground="#94A3B8" FontSize="9" TextWrapping="Wrap"/></StackPanel>

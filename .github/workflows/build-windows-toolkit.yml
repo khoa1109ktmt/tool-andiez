@@ -45,28 +45,41 @@ jobs:
         run: ./WindowsToolkit/create-app-icon.ps1
       - name: Publish self-contained single-file app
         run: dotnet publish WindowsToolkit/WindowsToolkit.csproj -c Release -r win-x64 --self-contained true -p:Version=0.1.${{ github.run_number }}.0 -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
-      - name: Verify updater can resolve the latest release and assets
+      - name: Verify updater release API fallback and downloadable assets
         shell: pwsh
         run: |
           $client = [System.Net.Http.HttpClient]::new()
           $client.DefaultRequestHeaders.UserAgent.ParseAdd("WindowsToolkit-Updater/1.0")
           try {
-            $latestResponse = $client.GetAsync("https://github.com/khoa1109ktmt/tool-andiez/releases/latest", [System.Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult()
-            if (-not $latestResponse.IsSuccessStatusCode) { throw "Latest release lookup failed: HTTP $([int]$latestResponse.StatusCode)" }
-            $segments = $latestResponse.RequestMessage.RequestUri.AbsolutePath.Split('/', [System.StringSplitOptions]::RemoveEmptyEntries)
-            if ($segments.Length -lt 2 -or $segments[$segments.Length - 2] -ne "tag") { throw "Latest release URL did not resolve to a version tag: $($latestResponse.RequestMessage.RequestUri)" }
-            $tag = $segments[$segments.Length - 1]
-            $baseUrl = "https://github.com/khoa1109ktmt/tool-andiez/releases/download/$tag"
+            $release = $null
+            try {
+              $latestPage = $client.GetAsync("https://github.com/khoa1109ktmt/tool-andiez/releases/latest").GetAwaiter().GetResult()
+              if ($latestPage.IsSuccessStatusCode) {
+                $segments = $latestPage.RequestMessage.RequestUri.AbsolutePath.Split('/', [System.StringSplitOptions]::RemoveEmptyEntries)
+                if ($segments.Length -ge 2 -and $segments[$segments.Length - 2] -eq "tag") {
+                  $release = @{ tag = $segments[$segments.Length - 1]; notes = "" }
+                }
+              }
+              $latestPage.Dispose()
+            } catch { Write-Host "Latest-page route unavailable; checking API fallback." }
+
+            if (-not $release) {
+              $apiResponse = $client.GetAsync("https://api.github.com/repos/khoa1109ktmt/tool-andiez/releases/latest").GetAwaiter().GetResult()
+              if (-not $apiResponse.IsSuccessStatusCode) { throw "Latest release API fallback failed: HTTP $([int]$apiResponse.StatusCode)" }
+              $apiRelease = $apiResponse.Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json
+              if (-not $apiRelease.tag_name) { throw "Latest release API returned no tag_name." }
+              $release = @{ tag = $apiRelease.tag_name; notes = $apiRelease.body }
+              $apiResponse.Dispose()
+            }
+
+            $baseUrl = "https://github.com/khoa1109ktmt/tool-andiez/releases/download/$($release.tag)"
             $checksum = $client.GetStringAsync("$baseUrl/WindowsToolkit.sha256").GetAwaiter().GetResult().Trim()
             if ($checksum -notmatch '^[0-9a-fA-F]{64}$') { throw "Latest release SHA-256 asset is missing or invalid." }
             $exeResponse = $client.GetAsync("$baseUrl/WindowsToolkit.exe", [System.Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult()
             if (-not $exeResponse.IsSuccessStatusCode -or -not $exeResponse.Content.Headers.ContentLength -or $exeResponse.Content.Headers.ContentLength -le 0) { throw "Latest release EXE asset is unavailable or empty." }
-            Write-Host "PASS: updater release lookup, SHA-256 asset, and EXE asset are reachable. Latest tag: $tag"
+            Write-Host "PASS: release resolution, SHA-256 asset, and EXE asset are reachable. Latest tag: $($release.tag)"
             $exeResponse.Dispose()
-            $latestResponse.Dispose()
-          } finally {
-            $client.Dispose()
-          }
+          } finally { $client.Dispose() }
       - name: Smoke test Windows Toolkit startup and first render
         shell: pwsh
         run: |

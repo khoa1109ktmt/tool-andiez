@@ -1,11 +1,11 @@
 <Application x:Class="WindowsToolkit.App" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <Application.Resources>
-    <SolidColorBrush x:Key="AppBackground" Color="#111827"/>
+    <SolidColorBrush x:Key="AppBackground" Color="#18263D"/>
     <SolidColorBrush x:Key="Accent" Color="#F59E0B"/>
-    <SolidColorBrush x:Key="Panel" Color="#202938"/>
+    <SolidColorBrush x:Key="Panel" Color="#263750"/>
     <SolidColorBrush x:Key="Muted" Color="#9CA3AF"/>
     <Style TargetType="Button">
-      <Setter Property="Foreground" Value="White"/><Setter Property="Background" Value="#303B4D"/>
+      <Setter Property="Foreground" Value="White"/><Setter Property="Background" Value="#344761"/>
       <Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="14,9"/>
       <Setter Property="Margin" Value="4"/><Setter Property="Cursor" Value="Hand"/>
       <Setter Property="FontSize" Value="13"/>

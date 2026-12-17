@@ -53,7 +53,7 @@ public sealed class CircularGauge : FrameworkElement
         }
 
         var label = new FormattedText(Label.ToUpperInvariant(), CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-            new Typeface("Segoe UI Semibold"), size < 110 ? 9 : 12, new SolidColorBrush(Color.FromRgb(148, 163, 184)), VisualTreeHelper.GetDpi(this).PixelsPerDip);
+            new Typeface("Segoe UI Semibold"), size < 110 ? 9 : 12, new SolidColorBrush(Color.FromRgb(245, 158, 11)), VisualTreeHelper.GetDpi(this).PixelsPerDip);
         dc.DrawText(label, new Point(center.X - label.Width / 2, center.Y - (size < 110 ? 13 : 19)));
         var value = new FormattedText(ValueText, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
             new Typeface("Segoe UI Bold"), size < 110 ? 17 : 30, Brushes.White, VisualTreeHelper.GetDpi(this).PixelsPerDip);

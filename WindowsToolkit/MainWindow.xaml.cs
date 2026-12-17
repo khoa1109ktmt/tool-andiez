@@ -29,6 +29,8 @@ public partial class MainWindow : Window
     private DateTime _lastDiskSnapshotAt = DateTime.MinValue;
     private bool _updateAvailable;
     private string? _latestUpdateVersion;
+    private readonly System.Windows.Forms.NotifyIcon _trayIcon;
+    private bool _allowClose;
 
     private (bool HealthAvailable, double Health, string ValueText, string Detail, string Label) _cachedDiskSnapshot = (false, double.NaN, "—", "Đang đọc ổ đĩa...", "SSD");
 
@@ -36,6 +38,18 @@ public partial class MainWindow : Window
     {
         _auth = auth;
         InitializeComponent();
+        _trayIcon = new System.Windows.Forms.NotifyIcon
+        {
+            Text = "Windows Toolkit",
+            Icon = System.Drawing.SystemIcons.Application,
+            Visible = true
+        };
+        var trayMenu = new System.Windows.Forms.ContextMenuStrip();
+        trayMenu.Items.Add("Mở Windows Toolkit", null, (_, _) => RestoreFromTray());
+        trayMenu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
+        trayMenu.Items.Add("Thoát", null, (_, _) => ExitApplication());
+        _trayIcon.ContextMenuStrip = trayMenu;
+        _trayIcon.DoubleClick += (_, _) => RestoreFromTray();
         VersionText.Text = $"Version {Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.1.0"}";
         CreateDesktopShortcutIfMissing();
         AdminLabel.Text = profile.Email + " • " + profile.Role.ToUpperInvariant();
@@ -53,7 +67,43 @@ public partial class MainWindow : Window
         _metricsTimer.Tick += async (_, _) => await RefreshLiveMetricsAsync();
         Loaded += async (_, _) => { await RefreshLiveMetricsAsync(); _metricsTimer.Start(); await CheckUpdatesQuietlyAsync(); };
         ContentRendered += (_, _) => App.WriteLog("MainWindow content rendered successfully", null);
-        Closed += (_, _) => _metricsTimer.Stop();
+        Closed += (_, _) =>
+        {
+            _metricsTimer.Stop();
+            _trayIcon.Visible = false;
+            _trayIcon.Dispose();
+        };
+    }
+
+
+    private void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (_allowClose) return;
+
+        // The title-bar X hides the app; it does not terminate background monitoring.
+        e.Cancel = true;
+        Hide();
+        _trayIcon.Visible = true;
+        _trayIcon.ShowBalloonTip(
+            1800,
+            "Windows Toolkit vẫn đang chạy",
+            "Ứng dụng đã được thu nhỏ xuống khay hệ thống. Nhấp đúp biểu tượng để mở lại.",
+            System.Windows.Forms.ToolTipIcon.Info);
+    }
+
+    private void RestoreFromTray()
+    {
+        Show();
+        if (WindowState == WindowState.Minimized)
+            WindowState = WindowState.Normal;
+        Activate();
+    }
+
+    private void ExitApplication()
+    {
+        _allowClose = true;
+        _trayIcon.Visible = false;
+        Close();
     }
 
     private async void Logout_Click(object sender, RoutedEventArgs e)

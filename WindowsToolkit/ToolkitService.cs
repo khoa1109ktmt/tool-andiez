@@ -956,11 +956,13 @@ public sealed class ToolkitService
                     return (true, smartHealth, $"{smartHealth:0}%", detail, "SSD");
             }
 
-            const string query = "$ErrorActionPreference='Stop'; $letter=$env:SystemDrive.TrimEnd(':'); $p=Get-Partition -DriveLetter $letter -ErrorAction Stop | Select-Object -First 1; $d=Get-Disk -Number $p.DiskNumber -ErrorAction Stop; $pd=Get-PhysicalDisk | Where-Object { $_.DeviceId -eq [string]$d.Number } | Select-Object -First 1; if($null -eq $pd){$pd=Get-PhysicalDisk | Where-Object { $_.FriendlyName -eq $d.FriendlyName } | Select-Object -First 1}; if($null -eq $pd){'UNKNOWN||'}else{$r=$null; try{$r=$pd | Get-StorageReliabilityCounter -ErrorAction Stop}catch{}; $wear=if($null -ne $r -and $null -ne $r.Wear -and [double]$r.Wear -gt 0 -and [double]$r.Wear -le 100){[string]([double]$r.Wear)}else{''}; '{0}|{1}|{2}' -f $pd.MediaType,$pd.HealthStatus,$wear}";
+            const string query = "$ErrorActionPreference='Stop'; $letter=$env:SystemDrive.TrimEnd(':'); $p=Get-Partition -DriveLetter $letter -ErrorAction Stop | Select-Object -First 1; $d=Get-Disk -Number $p.DiskNumber -ErrorAction Stop; $pd=Get-PhysicalDisk | Where-Object { $_.DeviceId -eq [string]$d.Number } | Select-Object -First 1; if($null -eq $pd){$pd=Get-PhysicalDisk | Where-Object { $_.FriendlyName -eq $d.FriendlyName } | Select-Object -First 1}; if($null -eq $pd){'UNKNOWN||'}else{$r=$null; try{$r=$pd | Get-StorageReliabilityCounter -ErrorAction Stop}catch{}; $wear=if($null -ne $r -and $null -ne $r.Wear -and [double]$r.Wear -gt 0 -and [double]$r.Wear -le 100){[string]([double]$r.Wear)}else{''}; '{0}|{1}|{2}|{3}' -f $pd.MediaType,$pd.HealthStatus,$wear,$pd.FriendlyName}";
             var raw = RunPowerShell(query).Trim();
             var parts = raw.Split('|');
             var media = parts.Length > 0 ? parts[0].Trim() : "UNKNOWN";
             var label = media.Equals("SSD", StringComparison.OrdinalIgnoreCase) ? "SSD" : "DISK";
+            if (parts.Length >= 4 && !string.IsNullOrWhiteSpace(parts[3]) && !parts[3].Equals("UNKNOWN", StringComparison.OrdinalIgnoreCase))
+                detail = $"{parts[3]} • {drive.Name} • {freeGb:0.0}/{totalGb:0.0} GB free";
             if (parts.Length >= 3 && double.TryParse(parts[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var wear) && wear > 0 && wear <= 100)
             {
                 var health = 100d - wear;

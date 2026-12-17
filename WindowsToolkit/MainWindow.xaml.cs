@@ -468,7 +468,7 @@ public partial class MainWindow : Window
     private static string ShortHardwareName(string? name)
     {
         if (string.IsNullOrWhiteSpace(name)) return "N/A";
-        var normalized = Regex.Replace(name.Trim(), @"\\s+", " ");
+        var normalized = Regex.Replace(name.Trim(), @"\s+", " ");
         return normalized.Length <= 23 ? normalized : normalized[..22] + "…";
     }
 

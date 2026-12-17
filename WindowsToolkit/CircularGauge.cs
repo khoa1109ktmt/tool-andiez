@@ -3,6 +3,12 @@ using System.Windows;
 using System.Windows.Media;
 using Size = System.Windows.Size;
 using Brush = System.Windows.Media.Brush;
+using Point = System.Windows.Point;
+using Pen = System.Windows.Media.Pen;
+using Color = System.Windows.Media.Color;
+using ColorConverter = System.Windows.Media.ColorConverter;
+using Brushes = System.Windows.Media.Brushes;
+using FlowDirection = System.Windows.FlowDirection;
 
 namespace WindowsToolkit;
 

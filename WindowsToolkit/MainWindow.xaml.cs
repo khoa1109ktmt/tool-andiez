@@ -921,6 +921,11 @@ public partial class MainWindow : Window
             var dialog = new ActivationKeyWindow(_activation) { Owner = this };
             dialog.ShowDialog();
         });
+        AddAction("Chẩn đoán & sửa lỗi kích hoạt Windows", () =>
+        {
+            var dialog = new ActivationDoctorWindow { Owner = this };
+            dialog.ShowDialog();
+        });
     }
 
     private void UpdateCrackRemovalButtons()

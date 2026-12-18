@@ -1,3 +1,7 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading;
 using Microsoft.Win32;
 using System.Diagnostics;
 using System.Management;

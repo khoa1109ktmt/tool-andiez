@@ -246,6 +246,11 @@
     </Window.Resources>
 
     <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="62"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="28"/>
+        </Grid.RowDefinitions>
         <!-- Subtle Cyber Grid backdrop: orange circuitry kept low-contrast for readability. -->
         <Border Grid.RowSpan="3" IsHitTestVisible="False" CornerRadius="14" Opacity="0.42">
             <Border.Background>
@@ -294,11 +299,6 @@
             </Border.Background>
         </Border>
         <Border Grid.RowSpan="3" IsHitTestVisible="False" Background="#70060A10" CornerRadius="14"/>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="62"/>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="28"/>
-        </Grid.RowDefinitions>
 
         <!-- Header -->
         <Grid Grid.Row="0" Margin="2,0,2,12">

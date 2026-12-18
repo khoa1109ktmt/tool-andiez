@@ -251,54 +251,6 @@
             <RowDefinition Height="*"/>
             <RowDefinition Height="28"/>
         </Grid.RowDefinitions>
-        <!-- Subtle Cyber Grid backdrop: orange circuitry kept low-contrast for readability. -->
-        <Border Grid.RowSpan="3" IsHitTestVisible="False" CornerRadius="14" Opacity="0.42">
-            <Border.Background>
-                <DrawingBrush Stretch="Fill" Viewport="0,0,1,1" ViewportUnits="RelativeToBoundingBox">
-                    <DrawingBrush.Drawing>
-                        <DrawingGroup>
-                            <GeometryDrawing Brush="#080B10" Geometry="M0,0 H1 V1 H0 Z"/>
-                            <GeometryDrawing>
-                                <GeometryDrawing.Pen><Pen Brush="#A85B13" Thickness="1.2"/></GeometryDrawing.Pen>
-                                <GeometryDrawing.Geometry>
-                                    <GeometryGroup>
-                                        <LineGeometry StartPoint="0,0.12" EndPoint="0.18,0.12"/>
-                                        <LineGeometry StartPoint="0.18,0.12" EndPoint="0.22,0.18"/>
-                                        <LineGeometry StartPoint="0.22,0.18" EndPoint="0.38,0.18"/>
-                                        <LineGeometry StartPoint="0.68,0.04" EndPoint="0.78,0.14"/>
-                                        <LineGeometry StartPoint="0.78,0.14" EndPoint="1,0.14"/>
-                                        <LineGeometry StartPoint="0,0.78" EndPoint="0.16,0.78"/>
-                                        <LineGeometry StartPoint="0.16,0.78" EndPoint="0.22,0.70"/>
-                                        <LineGeometry StartPoint="0.22,0.70" EndPoint="0.40,0.70"/>
-                                        <LineGeometry StartPoint="0.62,0.88" EndPoint="0.72,0.78"/>
-                                        <LineGeometry StartPoint="0.72,0.78" EndPoint="1,0.78"/>
-                                        <LineGeometry StartPoint="0.88,0.25" EndPoint="0.94,0.31"/>
-                                        <LineGeometry StartPoint="0.94,0.31" EndPoint="1,0.31"/>
-                                        <LineGeometry StartPoint="0,0.38" EndPoint="0.08,0.38"/>
-                                        <LineGeometry StartPoint="0.08,0.38" EndPoint="0.13,0.43"/>
-                                        <LineGeometry StartPoint="0.13,0.43" EndPoint="0.24,0.43"/>
-                                    </GeometryGroup>
-                                </GeometryDrawing.Geometry>
-                            </GeometryDrawing>
-                            <GeometryDrawing>
-                                <GeometryDrawing.Pen><Pen Brush="#7A3D0D" Thickness="0.7"/></GeometryDrawing.Pen>
-                                <GeometryDrawing.Geometry>
-                                    <GeometryGroup>
-                                        <LineGeometry StartPoint="0.05,0.05" EndPoint="0.05,0.95"/>
-                                        <LineGeometry StartPoint="0.95,0.05" EndPoint="0.95,0.95"/>
-                                        <LineGeometry StartPoint="0.30,0" EndPoint="0.30,0.08"/>
-                                        <LineGeometry StartPoint="0.78,0.90" EndPoint="0.78,1"/>
-                                        <LineGeometry StartPoint="0,0.55" EndPoint="0.10,0.55"/>
-                                        <LineGeometry StartPoint="0.90,0.55" EndPoint="1,0.55"/>
-                                    </GeometryGroup>
-                                </GeometryDrawing.Geometry>
-                            </GeometryDrawing>
-                        </DrawingGroup>
-                    </DrawingBrush.Drawing>
-                </DrawingBrush>
-            </Border.Background>
-        </Border>
-        <Border Grid.RowSpan="3" IsHitTestVisible="False" Background="#70060A10" CornerRadius="14"/>
 
         <!-- Header -->
         <Grid Grid.Row="0" Margin="2,0,2,12">
@@ -554,5 +506,4 @@
                        HorizontalAlignment="Right" VerticalAlignment="Center" Margin="16,0,0,0"/>
         </Grid>
     </Grid>
-    <!-- Cyber Grid release validation trigger -->
 </Window>

@@ -40,7 +40,7 @@ public partial class ActivationKeyWindow : Window
         var key = _activation.GetBiosOemProductKey();
         if (string.IsNullOrWhiteSpace(key))
         {
-            MessageBox.Show(this, "Không tìm thấy OEM Product Key hợp lệ trong BIOS/UEFI.",
+            System.Windows.MessageBox.Show(this, "Không tìm thấy OEM Product Key hợp lệ trong BIOS/UEFI.",
                 "Windows Toolkit • OEM Key", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
@@ -54,7 +54,7 @@ public partial class ActivationKeyWindow : Window
         var key = ProductKeyBox.Password;
         if (string.IsNullOrWhiteSpace(key))
         {
-            MessageBox.Show(this, "Vui lòng nhập Product Key hoặc chọn OEM Key trong BIOS/UEFI.",
+            System.Windows.MessageBox.Show(this, "Vui lòng nhập Product Key hoặc chọn OEM Key trong BIOS/UEFI.",
                 "Windows Toolkit • Thiếu Product Key", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
@@ -97,7 +97,7 @@ public partial class ActivationKeyWindow : Window
                 $"Error Code: {(string.IsNullOrWhiteSpace(result.ErrorCode) ? "None" : result.ErrorCode)}\n\n" +
                 $"Báo cáo: {result.ReportPath}";
 
-            MessageBox.Show(this, detail,
+            System.Windows.MessageBox.Show(this, detail,
                 result.Success ? "Windows Toolkit • Activation Successful" : "Windows Toolkit • Activation Failed",
                 MessageBoxButton.OK,
                 result.Success ? MessageBoxImage.Information : MessageBoxImage.Warning);
@@ -112,7 +112,7 @@ public partial class ActivationKeyWindow : Window
         catch (Exception ex)
         {
             ProgressText.Text = "Lỗi khi kích hoạt: " + ex.Message;
-            MessageBox.Show(this, ex.Message, "Windows Toolkit • Activation Error",
+            System.Windows.MessageBox.Show(this, ex.Message, "Windows Toolkit • Activation Error",
                 MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally

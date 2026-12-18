@@ -231,23 +231,63 @@ public sealed class WindowsActivationDoctorService
 
     private static string ExplainError(string code, string edition, string channel)
     {
+        // Curated from Microsoft Support / Microsoft Learn activation troubleshooting.
+        // This is a known-code catalogue, not a claim to enumerate every Windows error.
         return code.ToUpperInvariant() switch
         {
-            "0XC004F050" or "0XC004F034" => "Product Key không hợp lệ hoặc không phù hợp với Edition Windows đang cài. Kiểm tra đúng Home/Pro/Enterprise trước khi thay key.",
-            "0XC004F210" or "0XC004E016" or "0XC004F00F" => "Key có thể thuộc Edition hoặc phiên bản Windows khác. Key Enterprise không kích hoạt được Home/Pro.",
-            "0XC004C003" => "Key bị Microsoft từ chối; có thể key không hợp lệ hoặc đã được sử dụng vượt quyền. Cần xác minh với nơi bán/Microsoft.",
-            "0XC004C008" or "0X803FA071" => "Key có thể đã được sử dụng trên thiết bị khác hoặc vượt giới hạn giấy phép. Cần kiểm tra quyền sử dụng/chuyển thiết bị.",
-            "0XC004F074" or "0X8007232B" or "0X8007007B" => channel.Contains("KMS", StringComparison.OrdinalIgnoreCase)
-                ? "Máy khách KMS không liên lạc được máy chủ KMS của tổ chức. Cần kết nối mạng/VPN của tổ chức; Windows Toolkit không tự thay đổi máy chủ KMS."
-                : "Có dấu hiệu cấu hình Volume/KMS hoặc Edition không phù hợp. Không tự ý đổi KMS server; xác minh giấy phép tổ chức.",
-            "0XC004FC03" or "0X8007267C" => "Windows không hoàn tất kích hoạt trực tuyến; kiểm tra Internet, DNS, proxy và firewall.",
-            "0XC004F211" => "Windows phát hiện thay đổi phần cứng đáng kể. Dùng Activation Troubleshooter và giấy phép số gắn với tài khoản Microsoft nếu có.",
-            "0XC004F213" => "Không tìm thấy Product Key trên thiết bị. Kiểm tra OEM key trong BIOS/UEFI hoặc key mua hợp lệ.",
-            "0XC004E028" => "Một yêu cầu kích hoạt khác đang xử lý. Chờ hoàn tất rồi thử lại.",
-            "0XC004F012" => "Windows không truy cập được dữ liệu license store. Có thể cần phục hồi license file; không tự xóa tokens.dat.",
+            "0XC004F050" or "0XC004F034" or "0X80070490" =>
+                "Product Key không hợp lệ, không được chấp nhận hoặc không khớp phiên bản/Edition. Đối chiếu Windows đang cài với giấy phép trước khi thử lại.",
+            "0XC004F210" or "0XC004E016" or "0XC004F00F" =>
+                "Key có thể không khớp Edition Windows. Riêng 0xC004F00F cũng có thể liên quan ràng buộc phần cứng của giấy phép Volume; kiểm tra mô tả sự kiện và loại license.",
+            "0XC004C001" or "0XC004C003" or "0XC004F051" =>
+                "Máy chủ kích hoạt từ chối hoặc chặn Product Key. Không có thao tác sửa cục bộ đáng tin cậy để bỏ chặn; liên hệ Microsoft hoặc nhà cung cấp và yêu cầu đổi key hợp lệ.",
+            "0XC004C008" or "0XC004C770" or "0X803FA071" =>
+                "Key đã được dùng trên thiết bị khác hoặc vượt giới hạn chuyển/kích hoạt theo điều khoản. Kiểm tra quyền chuyển giấy phép hoặc liên hệ Microsoft.",
+            "0XC004C020" or "0XC004C021" =>
+                "MAK/Volume Activation đã vượt giới hạn kích hoạt được cấp. Liên hệ quản trị viên tổ chức hoặc Microsoft; không thể tăng giới hạn bằng sửa chữa trên máy khách.",
+            "0XC004F009" or "0XC004F064" or "0XC004F065" =>
+                "Trạng thái grace period hoặc non-genuine đã hết/đang có hiệu lực. Xác minh tính hợp lệ của giấy phép và kích hoạt bằng kênh được cấp.",
+            "0XC004F014" =>
+                "Không tìm thấy Product Key cần thiết trong hệ thống. Cài key hợp lệ đúng Edition hoặc xác minh kênh Volume với quản trị viên.",
+            "0XC004F02C" =>
+                "Dữ liệu kích hoạt ngoại tuyến không đúng định dạng. Tạo lại yêu cầu/xác nhận ngoại tuyến theo hướng dẫn chính thức của Microsoft.",
+            "0XC004F035" =>
+                "Thiết bị không đáp ứng điều kiện kích hoạt bằng Volume key hoặc đang dùng sai kênh. Xác minh Edition, firmware và quyền cấp phép tổ chức.",
+            "0XC004F038" =>
+                "KMS hiện chưa đủ số lượng máy khách tối thiểu để kích hoạt. Kết nối mạng tổ chức và liên hệ quản trị viên KMS.",
+            "0XC004F039" or "0XC004F041" or "0XC004F042" =>
+                "Máy chủ KMS chưa được kích hoạt, chưa bật hoặc không phù hợp. Quản trị viên tổ chức cần kiểm tra KMS host và cấu hình DNS/mạng.",
+            "0XC004F06C" =>
+                "Dấu thời gian yêu cầu KMS không hợp lệ. Kiểm tra ngày, giờ, múi giờ và đồng bộ thời gian giữa máy khách với mạng tổ chức.",
+            "0XC004F074" or "0X8007232B" or "0X8007007B" or "0X8007232A" or "0X8007251D" or "0X80092328" =>
+                channel.Contains("KMS", StringComparison.OrdinalIgnoreCase)
+                    ? "Máy khách KMS không tìm thấy hoặc không liên lạc được máy chủ KMS của tổ chức. Kết nối mạng/VPN tổ chức và nhờ quản trị viên kiểm tra DNS SRV, cổng và KMS host."
+                    : "Có dấu hiệu cấu hình Volume/KMS hoặc DNS không phù hợp. Không tự ý đổi KMS server; xác minh loại giấy phép và Edition.",
+            "0XC004FC03" or "0X8007267C" =>
+                "Windows không hoàn tất kích hoạt trực tuyến hoặc máy chủ tạm thời không khả dụng. Kiểm tra Internet, DNS, proxy, firewall và thử lại sau.",
+            "0XD0000272" or "0XC0000272" or "0XC004C012" or "0XC004C013" or "0XC004C014" =>
+                "Máy chủ kích hoạt có thể đang tạm thời không khả dụng. Chờ dịch vụ Microsoft phục hồi rồi thử kích hoạt lại; không thay key chỉ vì lỗi máy chủ tạm thời.",
+            "0XC004E028" =>
+                "Một yêu cầu kích hoạt khác đang xử lý. Chờ yêu cầu đầu tiên hoàn tất, sau đó đọc lại trạng thái trước khi thử lần nữa.",
+            "0XC004F211" =>
+                "Windows phát hiện thay đổi phần cứng đáng kể. Dùng Activation Troubleshooter và giấy phép số gắn với tài khoản Microsoft nếu đủ điều kiện.",
+            "0XC004F213" =>
+                "Không tìm thấy Product Key trên thiết bị. Kiểm tra OEM key trong BIOS/UEFI, lịch sử giấy phép số hoặc key mua hợp lệ.",
+            "0XC004F012" =>
+                "Windows không truy cập được dữ liệu License Store. Có thể phục hồi license file bằng công cụ Windows chính thức; không tự xóa tokens.dat hoặc thư mục licensing.",
+            "0X80070005" =>
+                "Thao tác bị từ chối do thiếu quyền. Chạy Windows Toolkit bằng quyền Administrator rồi quét lại; không nới quyền hệ thống rộng rãi.",
+            "0X800706BA" =>
+                "RPC server không khả dụng. Kiểm tra dịch vụ RPC phụ thuộc, tường lửa và tình trạng hệ thống; không tắt firewall toàn bộ.",
+            "0X8004FE21" =>
+                "Windows báo trạng thái không genuine trong quy trình MAK/KMS. Kiểm tra tính toàn vẹn hệ thống và nguồn giấy phép với Microsoft/tổ chức.",
+            "0X8007232B" or "0X8007007B" =>
+                "Không phân giải được tên máy chủ KMS. Kiểm tra DNS/mạng tổ chức và cấu hình do quản trị viên cung cấp.",
+            "0XC004B100" =>
+                "Máy chủ kích hoạt xác định thiết bị không thể kích hoạt bằng phương thức hiện tại. Thu thập thông tin chẩn đoán và liên hệ Microsoft hoặc quản trị viên Volume.",
             _ => string.IsNullOrWhiteSpace(code)
-                ? "Không tìm thấy mã lỗi rõ ràng. Kiểm tra trạng thái license, dịch vụ Software Protection và nhật ký SPP."
-                : "Mã lỗi chưa có hướng dẫn tự sửa an toàn trong bộ quy tắc. Xem báo cáo và đối chiếu tài liệu Microsoft."
+                ? "Không tìm thấy mã lỗi rõ ràng trong dữ liệu đọc được. Kiểm tra trạng thái License, Software Protection và nhật ký SPP."
+                : "Mã lỗi chưa có quy tắc xử lý tự động đã xác minh. Giữ nguyên cấu hình bản quyền, lưu báo cáo và đối chiếu tài liệu Microsoft."
         };
     }
 

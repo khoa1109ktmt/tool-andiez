@@ -24,6 +24,7 @@ public partial class MainWindow : Window
 {
     private readonly AuthService _auth;
     private readonly ToolkitService _tools = new();
+    private readonly WindowsActivationService _activation = new();
     private readonly UpdateService _updater = new();
     private readonly DispatcherTimer _metricsTimer = new() { Interval = TimeSpan.FromSeconds(3) };
     private bool _metricsRefreshing;
@@ -915,8 +916,11 @@ public partial class MainWindow : Window
             progress.Report("100|Đã hoàn tất kiểm tra bản quyền Windows và Office.");
             return report;
         });
-        AddAction("Mở cài đặt kích hoạt Windows", () => Process.Start(new ProcessStartInfo("ms-settings:activation") { UseShellExecute = true }));
-        AddAction("Mở trang tài khoản Office", () => Process.Start(new ProcessStartInfo("https://account.microsoft.com/services") { UseShellExecute = true }));
+        AddAction("Active Key License", () =>
+        {
+            var dialog = new ActivationKeyWindow(_activation) { Owner = this };
+            dialog.ShowDialog();
+        });
     }
 
     private void UpdateCrackRemovalButtons()

@@ -554,4 +554,5 @@
                        HorizontalAlignment="Right" VerticalAlignment="Center" Margin="16,0,0,0"/>
         </Grid>
     </Grid>
+    <!-- Cyber Grid release validation trigger -->
 </Window>

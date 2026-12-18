@@ -281,8 +281,6 @@ public sealed class WindowsActivationDoctorService
                 "RPC server không khả dụng. Kiểm tra dịch vụ RPC phụ thuộc, tường lửa và tình trạng hệ thống; không tắt firewall toàn bộ.",
             "0X8004FE21" =>
                 "Windows báo trạng thái không genuine trong quy trình MAK/KMS. Kiểm tra tính toàn vẹn hệ thống và nguồn giấy phép với Microsoft/tổ chức.",
-            "0X8007232B" or "0X8007007B" =>
-                "Không phân giải được tên máy chủ KMS. Kiểm tra DNS/mạng tổ chức và cấu hình do quản trị viên cung cấp.",
             "0XC004B100" =>
                 "Máy chủ kích hoạt xác định thiết bị không thể kích hoạt bằng phương thức hiện tại. Thu thập thông tin chẩn đoán và liên hệ Microsoft hoặc quản trị viên Volume.",
             _ => string.IsNullOrWhiteSpace(code)

@@ -131,6 +131,7 @@ public sealed class SystemOptimizationService
         "disabled" => "disabled",
         "manual" => "demand",
         "automatic" => "auto",
+        "auto" => "auto",
         _ => throw new ArgumentException("Chế độ hợp lệ: Disabled, Manual hoặc Automatic.")
     };
 
@@ -286,7 +287,11 @@ public sealed class SystemOptimizationService
             { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
             process.Start();
             var output = process.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd();
-            process.WaitForExit(15000);
+            if (!process.WaitForExit(15000))
+            {
+                try { process.Kill(true); } catch { }
+                throw new TimeoutException("reg.exe export bị treo; không xóa Registry value.");
+            }
             if (process.ExitCode != 0 || !File.Exists(backupPath))
                 throw new InvalidOperationException("Không tạo được Registry backup; không xóa giá trị. " + output);
         }
@@ -373,9 +378,6 @@ public sealed class SystemOptimizationService
 
     private static PerformanceSnapshot CaptureSnapshot()
     {
-        var memory = new SystemDiagnosticsService();
-        var report = memory.GetDeepMemoryReport();
-        _ = report;
         double totalRam = 0, availableRam = 0;
         var ramPercent = 0;
         var status = new MemoryStatusNative();
@@ -399,7 +401,13 @@ public sealed class SystemOptimizationService
         catch { }
 
         var processCount = 0;
-        try { processCount = Process.GetProcesses().Length; } catch { }
+        try
+        {
+            var processes = Process.GetProcesses();
+            processCount = processes.Length;
+            foreach (var process in processes) process.Dispose();
+        }
+        catch { }
         var systemRoot = Path.GetPathRoot(Environment.GetFolderPath(Environment.SpecialFolder.System)) ?? "C:\\";
         var drive = DriveInfo.GetDrives().FirstOrDefault(d => d.IsReady && d.RootDirectory.FullName.Equals(systemRoot, StringComparison.OrdinalIgnoreCase));
         var freeGb = drive is null ? 0 : drive.AvailableFreeSpace / 1073741824d;

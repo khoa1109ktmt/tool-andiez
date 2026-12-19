@@ -419,17 +419,11 @@
                                 </Border>
                                 <Border x:Name="UserManagementHost" Visibility="Collapsed" Background="#121D2D" BorderBrush="#334155" BorderThickness="1" CornerRadius="11" Padding="12" Margin="0,4,0,10">
                                     <Border.Resources>
-                                        <!-- Keep text readable on the light native input surfaces in User Management. -->
-                                        <Style TargetType="ComboBox">
+                                        <!-- Explicit dark text on every light control surface in User Management. -->
+                                        <Style x:Key="UserManagementComboBoxItemStyle" TargetType="ComboBoxItem">
                                             <Setter Property="Background" Value="#FFFFFF"/>
                                             <Setter Property="Foreground" Value="#111827"/>
-                                            <Setter Property="BorderBrush" Value="#94A3B8"/>
-                                            <Setter Property="BorderThickness" Value="1"/>
-                                            <Setter Property="Padding" Value="6,3"/>
-                                        </Style>
-                                        <Style TargetType="ComboBoxItem">
-                                            <Setter Property="Background" Value="#FFFFFF"/>
-                                            <Setter Property="Foreground" Value="#111827"/>
+                                            <Setter Property="TextElement.Foreground" Value="#111827"/>
                                             <Setter Property="Padding" Value="7,5"/>
                                             <Style.Triggers>
                                                 <Trigger Property="IsHighlighted" Value="True">
@@ -441,6 +435,27 @@
                                                     <Setter Property="Foreground" Value="#111827"/>
                                                 </Trigger>
                                             </Style.Triggers>
+                                        </Style>
+                                        <Style TargetType="ComboBox">
+                                            <Setter Property="Background" Value="#FFFFFF"/>
+                                            <Setter Property="Foreground" Value="#111827"/>
+                                            <Setter Property="TextElement.Foreground" Value="#111827"/>
+                                            <Setter Property="BorderBrush" Value="#94A3B8"/>
+                                            <Setter Property="BorderThickness" Value="1"/>
+                                            <Setter Property="Padding" Value="6,3"/>
+                                            <Setter Property="ItemContainerStyle" Value="{StaticResource UserManagementComboBoxItemStyle}"/>
+                                        </Style>
+                                        <Style TargetType="TextBox">
+                                            <Setter Property="Background" Value="#FFFFFF"/>
+                                            <Setter Property="Foreground" Value="#111827"/>
+                                            <Setter Property="CaretBrush" Value="#111827"/>
+                                            <Setter Property="SelectionBrush" Value="#93C5FD"/>
+                                            <Setter Property="BorderBrush" Value="#94A3B8"/>
+                                        </Style>
+                                        <Style TargetType="DataGridCell">
+                                            <Setter Property="Foreground" Value="#111827"/>
+                                            <Setter Property="Background" Value="#FFFFFF"/>
+                                            <Setter Property="BorderBrush" Value="#CBD5E1"/>
                                         </Style>
                                         <Style x:Key="UserManagementHeaderStyle" TargetType="DataGridColumnHeader">
                                             <Setter Property="Background" Value="#FFFFFF"/>

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.ComponentModel;
 using System.IO;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
@@ -62,6 +63,7 @@ public partial class MainWindow : Window
         VersionText.Text = $"Version {Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.1.0"}";
         CreateDesktopShortcutIfMissing();
         AdminLabel.Text = profile.Email + " • " + profile.Role.ToUpperInvariant();
+        UserManagementNavButton.Visibility = string.Equals(profile.Role, "admin", StringComparison.OrdinalIgnoreCase) && string.Equals(profile.Status, "active", StringComparison.OrdinalIgnoreCase) ? Visibility.Visible : Visibility.Collapsed;
         try
         {
             ShowDashboard();
@@ -205,6 +207,7 @@ public partial class MainWindow : Window
         });
 
         DashboardMeters.Visibility = Visibility.Collapsed; ToolsCenterPanel.Visibility = Visibility.Collapsed; MiniMetricsPanel.Visibility = Visibility.Visible;
+        UserManagementHost.Visibility = Visibility.Collapsed;
         ActionPanel.Children.Clear(); ProgressPanel.Visibility = Visibility.Collapsed; CrackUninstallPanel.Visibility = Visibility.Collapsed;
         UpdateInstallButton.Visibility = Visibility.Collapsed;
         UpdateInstallButton.IsEnabled = false;
@@ -1094,6 +1097,157 @@ public partial class MainWindow : Window
             ActionHint.Text = "Không thể kiểm tra cập nhật lúc này. Hãy thử lại bằng nút Kiểm tra cập nhật.";
             StatusText.Text = "Kiểm tra cập nhật không thành công.";
             App.WriteLog("Update availability check failed", ex);
+        }
+    }
+
+    private readonly List<UserManagementRow> _userManagementRows = [];
+
+    private async void UserManagement_Click(object sender, RoutedEventArgs e)
+    {
+        if (!string.Equals(_auth.CurrentProfile?.Role, "admin", StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(_auth.CurrentProfile?.Status, "active", StringComparison.OrdinalIgnoreCase))
+        {
+            MessageBox.Show("Chỉ ADMIN đang hoạt động mới được phép truy cập.", "Không đủ quyền", MessageBoxButton.OK, MessageBoxImage.Warning);
+            UserManagementNavButton.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        SetPage("Quản lý người dùng", "Quản lý tài khoản đăng ký và phân quyền ADMIN / VIP / USER.", "Chọn một hoặc nhiều tài khoản rồi áp dụng nâng VIP, hạ USER, BAN hoặc UNBAN. Các thao tác quan trọng được kiểm tra lại ở Supabase.");
+        UserManagementHost.Visibility = Visibility.Visible;
+        OutputBox.Visibility = Visibility.Collapsed;
+        ProcessGrid.Visibility = Visibility.Collapsed;
+        await LoadUserManagementAsync();
+    }
+
+    private async void ReloadUsers_Click(object sender, RoutedEventArgs e) => await LoadUserManagementAsync();
+
+    private async Task LoadUserManagementAsync()
+    {
+        if (!string.Equals(_auth.CurrentProfile?.Role, "admin", StringComparison.OrdinalIgnoreCase))
+        {
+            UserManagementNavButton.Visibility = Visibility.Collapsed;
+            UserManagementHost.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        UserManagementStatus.Text = "Đang tải danh sách tài khoản từ Supabase...";
+        try
+        {
+            var users = await _auth.GetAllUsersAsync();
+            _userManagementRows.Clear();
+            _userManagementRows.AddRange(users.Select(user => new UserManagementRow(user)));
+            UserManagementGrid.ItemsSource = _userManagementRows;
+            ApplyUserManagementFilters();
+            UserManagementStatus.Text = $"Đã tải {users.Count:N0} tài khoản • Chọn các dòng cần thao tác.";
+        }
+        catch (Exception ex)
+        {
+            UserManagementStatus.Text = "Không thể tải danh sách: " + ex.Message;
+        }
+    }
+
+    private void UserFilter_Changed(object sender, RoutedEventArgs e) => ApplyUserManagementFilters();
+
+    private void ApplyUserManagementFilters()
+    {
+        if (UserManagementGrid.ItemsSource is null) return;
+        var search = UserSearchBox.Text.Trim();
+        var role = (UserRoleFilter.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "all";
+        var status = (UserStatusFilter.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "all";
+        var view = System.Windows.Data.CollectionViewSource.GetDefaultView(UserManagementGrid.ItemsSource);
+        view.Filter = item =>
+        {
+            if (item is not UserManagementRow row) return false;
+            var matchesSearch = search.Length == 0 ||
+                row.Email.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                row.DisplayName.Contains(search, StringComparison.OrdinalIgnoreCase);
+            var matchesRole = role == "all" || string.Equals(row.Role, role, StringComparison.OrdinalIgnoreCase);
+            var matchesStatus = status == "all" || string.Equals(row.Status, status, StringComparison.OrdinalIgnoreCase);
+            return matchesSearch && matchesRole && matchesStatus;
+        };
+        view.Refresh();
+    }
+
+    private void SelectAllUsers_Click(object sender, RoutedEventArgs e)
+    {
+        foreach (var row in _userManagementRows) row.IsSelected = true;
+        UserManagementGrid.Items.Refresh();
+    }
+
+    private async void UpgradeSelectedUsers_Click(object sender, RoutedEventArgs e) =>
+        await ApplyBulkUserChangeAsync("nâng các tài khoản đã chọn lên VIP", "vip", null);
+
+    private async void DowngradeSelectedUsers_Click(object sender, RoutedEventArgs e) =>
+        await ApplyBulkUserChangeAsync("hạ các tài khoản đã chọn về USER", "user", null);
+
+    private async void BanSelectedUsers_Click(object sender, RoutedEventArgs e) =>
+        await ApplyBulkUserChangeAsync("khóa (BAN) các tài khoản đã chọn", null, "disabled");
+
+    private async void UnbanSelectedUsers_Click(object sender, RoutedEventArgs e) =>
+        await ApplyBulkUserChangeAsync("mở khóa (UNBAN) các tài khoản đã chọn", null, "active");
+
+    private async Task ApplyBulkUserChangeAsync(string action, string? role, string? status)
+    {
+        var selected = _userManagementRows.Where(row => row.IsSelected).ToList();
+        if (selected.Count == 0)
+        {
+            MessageBox.Show("Bạn chưa tick chọn tài khoản nào.", "User Management", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        if (MessageBox.Show($"Bạn có chắc muốn {action} ({selected.Count} tài khoản)?", "Xác nhận thao tác",
+            MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+
+        var succeeded = 0;
+        var failures = new List<string>();
+        UserManagementStatus.Text = "Đang áp dụng thay đổi...";
+        foreach (var row in selected)
+        {
+            try
+            {
+                await _auth.ManageUserAsync(row.Id, role, status);
+                succeeded++;
+            }
+            catch (Exception ex)
+            {
+                failures.Add(row.Email + ": " + ex.Message);
+            }
+        }
+
+        await LoadUserManagementAsync();
+        UserManagementStatus.Text = $"Hoàn tất: {succeeded}/{selected.Count} tài khoản được cập nhật." +
+            (failures.Count > 0 ? " Có " + failures.Count + " lỗi; xem thông báo bên dưới." : "");
+        if (failures.Count > 0)
+            MessageBox.Show(string.Join(Environment.NewLine + Environment.NewLine, failures.Take(8)), "Một số tài khoản chưa được cập nhật", MessageBoxButton.OK, MessageBoxImage.Warning);
+    }
+
+    private sealed class UserManagementRow
+    {
+        public string Id { get; }
+        public string Email { get; }
+        public string DisplayName { get; }
+        public string Role { get; }
+        public string Status { get; }
+        public string RoleDisplay => Role.ToUpperInvariant();
+        public string StatusDisplay => Status == "active" ? "Hoạt động" : "Đã khóa";
+        public string CreatedAtDisplay { get; }
+        public string RoleUpdatedAtDisplay { get; }
+        public bool IsSelected { get; set; }
+
+        public UserManagementRow(AuthService.AuthProfile profile)
+        {
+            Id = profile.Id;
+            Email = profile.Email;
+            DisplayName = profile.DisplayName;
+            Role = profile.Role.ToLowerInvariant();
+            Status = profile.Status.ToLowerInvariant();
+            CreatedAtDisplay = FormatDate(profile.CreatedAt);
+            RoleUpdatedAtDisplay = FormatDate(profile.RoleUpdatedAt);
+        }
+
+        private static string FormatDate(string value)
+        {
+            if (DateTimeOffset.TryParse(value, out var date)) return date.ToLocalTime().ToString("dd/MM/yyyy HH:mm");
+            return "—";
         }
     }
 

@@ -28,6 +28,7 @@ public sealed class AuthService
 
     private AuthConfiguration? _configuration;
     public AuthProfile? CurrentProfile { get; private set; }
+    private string? _accessToken;
     public string ConfigurationPath => _configPath;
 
     public bool IsConfigured
@@ -111,6 +112,7 @@ public sealed class AuthService
                 new { refresh_token = saved.Token.RefreshToken });
 
             progress?.Report(new AuthProgress(75, "Đang tải thông tin tài khoản..."));
+            _accessToken = refreshed.AccessToken;
             CurrentProfile = await GetCurrentProfileAsync(refreshed);
             SaveSession(refreshed);
             progress?.Report(new AuthProgress(100, "Đăng nhập tự động thành công."));
@@ -150,6 +152,7 @@ public sealed class AuthService
         progress?.Report(new AuthProgress(55, "Đăng nhập thành công. Đang tải hồ sơ tài khoản..."));
         try
         {
+            _accessToken = token.AccessToken;
             CurrentProfile = await GetCurrentProfileAsync(token);
             if (rememberDevice)
             {
@@ -186,6 +189,7 @@ public sealed class AuthService
         progress?.Report(new AuthProgress(65, "Đang tải hồ sơ tài khoản..."));
         try
         {
+            _accessToken = response.AccessToken;
             CurrentProfile = await GetCurrentProfileAsync(response);
             if (rememberDevice) SaveSession(response);
             else ClearSavedSession();
@@ -228,6 +232,43 @@ public sealed class AuthService
         catch { }
         ClearSavedSession();
         CurrentProfile = null;
+        _accessToken = null;
+    }
+
+    public async Task<List<AuthProfile>> GetAllUsersAsync()
+    {
+        EnsureAdmin();
+        var config = GetConfiguration();
+        using var request = new HttpRequestMessage(HttpMethod.Get,
+            config.ProjectUrl + "/rest/v1/profiles?select=id,email,display_name,role,status,created_at,role_updated_at&order=created_at.desc");
+        request.Headers.TryAddWithoutValidation("apikey", config.PublishableKey);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _accessToken);
+        using var response = await Http.SendAsync(request);
+        await EnsureSuccessAsync(response);
+        return JsonSerializer.Deserialize<List<AuthProfile>>(await response.Content.ReadAsStringAsync(), JsonOptions) ?? [];
+    }
+
+    public async Task ManageUserAsync(string userId, string? role, string? status)
+    {
+        EnsureAdmin();
+        if (string.IsNullOrWhiteSpace(userId)) throw new ArgumentException("Thiếu ID tài khoản.", nameof(userId));
+        var config = GetConfiguration();
+        using var request = new HttpRequestMessage(HttpMethod.Post, config.ProjectUrl + "/rest/v1/rpc/admin_manage_toolkit_user")
+        {
+            Content = JsonContent.Create(new { p_target_user_id = userId, p_new_role = role, p_new_status = status })
+        };
+        request.Headers.TryAddWithoutValidation("apikey", config.PublishableKey);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _accessToken);
+        using var response = await Http.SendAsync(request);
+        await EnsureSuccessAsync(response);
+    }
+
+    private void EnsureAdmin()
+    {
+        if (!string.Equals(CurrentProfile?.Role, "admin", StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(CurrentProfile?.Status, "active", StringComparison.OrdinalIgnoreCase) ||
+            string.IsNullOrWhiteSpace(_accessToken))
+            throw new UnauthorizedAccessException("Chỉ ADMIN đang hoạt động mới được phép quản lý tài khoản.");
     }
 
     private async Task<AuthProfile> GetCurrentProfileAsync(AuthTokenResponse token)
@@ -405,6 +446,8 @@ public sealed class AuthService
         [JsonPropertyName("display_name")] public string DisplayName { get; set; } = "";
         [JsonPropertyName("role")] public string Role { get; set; } = "user";
         [JsonPropertyName("status")] public string Status { get; set; } = "active";
+        [JsonPropertyName("created_at")] public string CreatedAt { get; set; } = "";
+        [JsonPropertyName("role_updated_at")] public string RoleUpdatedAt { get; set; } = "";
     }
 
     private sealed class AuthApiException(HttpStatusCode statusCode, string message) : Exception(message)

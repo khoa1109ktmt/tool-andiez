@@ -333,7 +333,7 @@ public sealed class SystemOptimizationService
         var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         return new[]
         {
-            Path.GetTempPath(), Path.Combine(windows, "Temp"),
+            Path.Combine(local, "Temp"), Path.Combine(windows, "Temp"),
             Path.Combine(local, "D3DSCache"), Path.Combine(local, "NVIDIA", "DXCache"),
             Path.Combine(local, "NVIDIA", "GLCache"), Path.Combine(local, "NVIDIA Corporation", "NV_Cache"),
             Path.Combine(roaming, "discord", "Cache"), Path.Combine(roaming, "discord", "Code Cache"),
@@ -483,6 +483,15 @@ public sealed class SystemOptimizationService
             .OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
         if (backupFile is null) return "Chưa có Registry backup do Windows Toolkit tạo để khôi phục.";
 
+        var backupText = File.ReadAllText(backupFile);
+        if (!backupText.StartsWith("Windows Registry Editor Version 5.00", StringComparison.Ordinal))
+            throw new InvalidDataException("Registry backup không có header hợp lệ.");
+        var sections = Regex.Matches(backupText, @"(?m)^\[([^\]]+)\]$")
+            .Select(match => match.Groups[1].Value).ToArray();
+        if (sections.Length == 0 || sections.Any(section =>
+            !section.Equals(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run", StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidDataException("Registry backup chứa khóa ngoài HKCU Run. Đã chặn nhập để tránh sửa Registry ngoài phạm vi.");
+        
         using var process = new Process();
         process.StartInfo = new ProcessStartInfo("reg.exe", $"import \"{backupFile}\"")
         {

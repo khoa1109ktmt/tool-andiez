@@ -775,7 +775,9 @@ public partial class MainWindow : Window
             var mode = PromptForText("Chọn chế độ khởi động", "Nhập Disabled, Manual hoặc Automatic:", "Manual");
             if (string.IsNullOrWhiteSpace(mode)) return;
             if (!Confirm($"Thay đổi Service {name} sang {mode}? Windows Toolkit sẽ kiểm tra danh sách an toàn, phụ thuộc và sao lưu cấu hình trước khi áp dụng.")) return;
-            ShowOutput(_optimizer.SetOptionalServiceStartup(name, mode));
+            var stopNow = mode.Equals("Disabled", StringComparison.OrdinalIgnoreCase) &&
+                Confirm($"Nếu {name} đang chạy, bạn có muốn gửi lệnh dừng Service ngay bây giờ không? Chỉ chọn Có khi bạn chắc chắn không cần tính năng liên quan. Nếu chọn Không, cấu hình Disabled chỉ có hiệu lực cho lần khởi động tiếp theo.");
+            ShowOutput(_optimizer.SetOptionalServiceStartup(name, mode, stopNow));
         }, true);
         AddAction("Khôi phục thay đổi Service gần nhất", () =>
         {

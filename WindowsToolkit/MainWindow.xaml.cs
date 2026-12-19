@@ -1191,24 +1191,19 @@ public partial class MainWindow : Window
 
     private void ApplyUserManagementFilters()
     {
-        // Defensive guard also protects programmatic calls during partial initialization.
+        // Keep the simple text search; the Role and Status dropdown filters were removed.
         if (!_isUiInitialized || UserManagementGrid is null || UserSearchBox is null ||
-            UserRoleFilter is null || UserStatusFilter is null || UserManagementGrid.ItemsSource is null)
+            UserManagementGrid.ItemsSource is null)
             return;
 
         var search = UserSearchBox.Text?.Trim() ?? string.Empty;
-        var role = (UserRoleFilter.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "all";
-        var status = (UserStatusFilter.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "all";
         var view = System.Windows.Data.CollectionViewSource.GetDefaultView(UserManagementGrid.ItemsSource);
         view.Filter = item =>
         {
             if (item is not UserManagementRow row) return false;
-            var matchesSearch = search.Length == 0 ||
+            return search.Length == 0 ||
                 row.Email.Contains(search, StringComparison.OrdinalIgnoreCase) ||
                 row.DisplayName.Contains(search, StringComparison.OrdinalIgnoreCase);
-            var matchesRole = role == "all" || string.Equals(row.Role, role, StringComparison.OrdinalIgnoreCase);
-            var matchesStatus = status == "all" || string.Equals(row.Status, status, StringComparison.OrdinalIgnoreCase);
-            return matchesSearch && matchesRole && matchesStatus;
         };
         view.Refresh();
     }

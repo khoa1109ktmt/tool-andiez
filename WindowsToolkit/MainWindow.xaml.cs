@@ -38,6 +38,7 @@ public partial class MainWindow : Window
     private string? _latestUpdateVersion;
     private readonly System.Windows.Forms.NotifyIcon _trayIcon;
     private bool _allowClose;
+    private bool _isUiInitialized;
     private long _lastNetworkReceivedBytes;
     private long _lastNetworkSentBytes;
     private DateTime _lastNetworkSampleAt = DateTime.MinValue;
@@ -48,6 +49,8 @@ public partial class MainWindow : Window
     {
         _auth = auth;
         InitializeComponent();
+        // XAML SelectionChanged events can fire before every named control has been created.
+        _isUiInitialized = true;
         _trayIcon = new System.Windows.Forms.NotifyIcon
         {
             Text = "Windows Toolkit",
@@ -99,6 +102,14 @@ public partial class MainWindow : Window
     private void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         if (_allowClose) return;
+
+        // Startup can fail before the tray icon is constructed. Do not let cleanup
+        // throw a second NullReferenceException while WPF is shutting down.
+        if (_trayIcon is null)
+        {
+            e.Cancel = false;
+            return;
+        }
 
         // The title-bar X hides the app; it does not terminate background monitoring.
         e.Cancel = true;
@@ -1155,12 +1166,21 @@ public partial class MainWindow : Window
         }
     }
 
-    private void UserFilter_Changed(object sender, RoutedEventArgs e) => ApplyUserManagementFilters();
+    private void UserFilter_Changed(object sender, RoutedEventArgs e)
+    {
+        // ComboBox SelectionChanged may run from XAML EndInit before later controls exist.
+        if (!_isUiInitialized) return;
+        ApplyUserManagementFilters();
+    }
 
     private void ApplyUserManagementFilters()
     {
-        if (UserManagementGrid.ItemsSource is null) return;
-        var search = UserSearchBox.Text.Trim();
+        // Defensive guard also protects programmatic calls during partial initialization.
+        if (!_isUiInitialized || UserManagementGrid is null || UserSearchBox is null ||
+            UserRoleFilter is null || UserStatusFilter is null || UserManagementGrid.ItemsSource is null)
+            return;
+
+        var search = UserSearchBox.Text?.Trim() ?? string.Empty;
         var role = (UserRoleFilter.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "all";
         var status = (UserStatusFilter.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "all";
         var view = System.Windows.Data.CollectionViewSource.GetDefaultView(UserManagementGrid.ItemsSource);

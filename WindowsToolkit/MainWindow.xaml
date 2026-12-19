@@ -452,17 +452,41 @@
                                             <Setter Property="SelectionBrush" Value="#93C5FD"/>
                                             <Setter Property="BorderBrush" Value="#94A3B8"/>
                                         </Style>
+                                        <!-- Dark table surface matching the application background; keep all table text high-contrast. -->
                                         <Style TargetType="DataGridCell">
-                                            <Setter Property="Foreground" Value="#111827"/>
-                                            <Setter Property="Background" Value="#FFFFFF"/>
-                                            <Setter Property="BorderBrush" Value="#CBD5E1"/>
+                                            <Setter Property="Foreground" Value="#F8FAFC"/>
+                                            <Setter Property="TextElement.Foreground" Value="#F8FAFC"/>
+                                            <Setter Property="Background" Value="Transparent"/>
+                                            <Setter Property="BorderBrush" Value="#334155"/>
+                                            <Setter Property="Padding" Value="4,3"/>
+                                            <Style.Triggers>
+                                                <Trigger Property="IsSelected" Value="True">
+                                                    <Setter Property="Background" Value="#29415F"/>
+                                                    <Setter Property="Foreground" Value="#FFFFFF"/>
+                                                </Trigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                        <Style TargetType="DataGridRow">
+                                            <Setter Property="Background" Value="#17243A"/>
+                                            <Setter Property="Foreground" Value="#F8FAFC"/>
+                                            <Setter Property="BorderBrush" Value="#334155"/>
+                                            <Style.Triggers>
+                                                <Trigger Property="AlternationIndex" Value="1">
+                                                    <Setter Property="Background" Value="#1D2D45"/>
+                                                </Trigger>
+                                                <Trigger Property="IsSelected" Value="True">
+                                                    <Setter Property="Background" Value="#29415F"/>
+                                                    <Setter Property="Foreground" Value="#FFFFFF"/>
+                                                </Trigger>
+                                            </Style.Triggers>
                                         </Style>
                                         <Style x:Key="UserManagementHeaderStyle" TargetType="DataGridColumnHeader">
-                                            <Setter Property="Background" Value="#FFFFFF"/>
-                                            <Setter Property="Foreground" Value="#111827"/>
+                                            <Setter Property="Background" Value="#1D2D45"/>
+                                            <Setter Property="Foreground" Value="#FFFFFF"/>
+                                            <Setter Property="TextElement.Foreground" Value="#FFFFFF"/>
                                             <Setter Property="FontWeight" Value="Bold"/>
                                             <Setter Property="Padding" Value="7,6"/>
-                                            <Setter Property="BorderBrush" Value="#CBD5E1"/>
+                                            <Setter Property="BorderBrush" Value="#475569"/>
                                         </Style>
                                     </Border.Resources>
                                     <StackPanel>
@@ -490,7 +514,7 @@
                                             <Button Content="BAN" Click="BanSelectedUsers_Click" Padding="10,7" Margin="0,0,6,6" Background="#3A2630" Foreground="#FDA4AF"/>
                                             <Button Content="UNBAN" Click="UnbanSelectedUsers_Click" Padding="10,7" Margin="0,0,6,6" Background="#17382F" Foreground="#86EFAC"/>
                                         </WrapPanel>
-                                        <DataGrid x:Name="UserManagementGrid" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" IsReadOnly="False" Height="390" Background="#131D30" Foreground="#E5E7EB" RowBackground="#172238" AlternatingRowBackground="#1D2A40" BorderBrush="#334155" HeadersVisibility="Column" GridLinesVisibility="None" ColumnHeaderStyle="{StaticResource UserManagementHeaderStyle}">
+                                        <DataGrid x:Name="UserManagementGrid" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" IsReadOnly="False" Height="390" Background="#121D2D" Foreground="#F8FAFC" RowBackground="#17243A" AlternatingRowBackground="#1D2D45" BorderBrush="#334155" HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#334155" VerticalGridLinesBrush="#263750" AlternationCount="2" ColumnHeaderStyle="{StaticResource UserManagementHeaderStyle}">
                                             <DataGrid.Columns>
                                                 <DataGridCheckBoxColumn Header="CHỌN" Binding="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="55"/>
                                                 <DataGridTextColumn Header="EMAIL" Binding="{Binding Email}" IsReadOnly="True" Width="2*"/>

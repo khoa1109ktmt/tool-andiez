@@ -494,27 +494,59 @@
                                         <TextBlock Text="Chỉ ADMIN được truy cập • Thay đổi role và trạng thái được xác thực trực tiếp bởi Supabase." Foreground="#CBD5E1" FontSize="10" Margin="0,3,0,10" TextWrapping="Wrap"/>
                                         <WrapPanel Margin="0,0,0,7">
                                             <TextBox x:Name="UserSearchBox" Width="210" Height="34" Padding="8,5" Margin="0,0,7,6" Background="#111C30" Foreground="#F8FAFC" BorderBrush="#475569" TextChanged="UserFilter_Changed" ToolTip="Tìm theo email hoặc tên hiển thị"/>
-                                            <!-- Explicit item template forces black text in both the closed selection display and popup. -->
-                                            <ComboBox x:Name="UserRoleFilter" Width="125" Height="34" Margin="0,0,7,6" Background="#17243A" Foreground="#F8FAFC" TextElement.Foreground="#F8FAFC" BorderBrush="#475569" SelectedIndex="0" SelectionChanged="UserFilter_Changed">
-                                                <ComboBox.ItemTemplate>
-                                                    <DataTemplate>
-                                                        <TextBlock Text="{Binding Content}" Foreground="#F8FAFC"/>
-                                                    </DataTemplate>
-                                                </ComboBox.ItemTemplate>
-                                                <ComboBoxItem Content="Tất cả role" Tag="all" Background="#17243A" Foreground="#F8FAFC" TextElement.Foreground="#F8FAFC"/>
-                                                <ComboBoxItem Content="ADMIN" Tag="admin" Background="#FFFFFF" Foreground="#000000" TextElement.Foreground="#000000"/>
-                                                <ComboBoxItem Content="VIP" Tag="vip" Background="#FFFFFF" Foreground="#000000" TextElement.Foreground="#000000"/>
-                                                <ComboBoxItem Content="USER" Tag="user" Background="#FFFFFF" Foreground="#000000" TextElement.Foreground="#000000"/>
+                                            <!-- Dark filters: keep the closed selection and every popup row on the same high-contrast palette. -->
+                                            <ComboBox x:Name="UserRoleFilter" Width="125" Height="34" Margin="0,0,7,6"
+                                                      Background="#17243A" Foreground="#F8FAFC" TextElement.Foreground="#F8FAFC"
+                                                      BorderBrush="#64748B" BorderThickness="1" Padding="6,3"
+                                                      SelectedIndex="0" SelectionChanged="UserFilter_Changed">
+                                                <ComboBox.ItemContainerStyle>
+                                                    <Style TargetType="ComboBoxItem">
+                                                        <Setter Property="Background" Value="#17243A"/>
+                                                        <Setter Property="Foreground" Value="#F8FAFC"/>
+                                                        <Setter Property="TextElement.Foreground" Value="#F8FAFC"/>
+                                                        <Setter Property="Padding" Value="8,6"/>
+                                                        <Style.Triggers>
+                                                            <Trigger Property="IsHighlighted" Value="True">
+                                                                <Setter Property="Background" Value="#29415F"/>
+                                                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                                                            </Trigger>
+                                                            <Trigger Property="IsSelected" Value="True">
+                                                                <Setter Property="Background" Value="#344761"/>
+                                                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                                                            </Trigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ComboBox.ItemContainerStyle>
+                                                <ComboBoxItem Content="Tất cả role" Tag="all"/>
+                                                <ComboBoxItem Content="ADMIN" Tag="admin"/>
+                                                <ComboBoxItem Content="VIP" Tag="vip"/>
+                                                <ComboBoxItem Content="USER" Tag="user"/>
                                             </ComboBox>
-                                            <ComboBox x:Name="UserStatusFilter" Width="135" Height="34" Margin="0,0,7,6" Background="#17243A" Foreground="#F8FAFC" TextElement.Foreground="#F8FAFC" BorderBrush="#475569" SelectedIndex="0" SelectionChanged="UserFilter_Changed">
-                                                <ComboBox.ItemTemplate>
-                                                    <DataTemplate>
-                                                        <TextBlock Text="{Binding Content}" Foreground="#000000"/>
-                                                    </DataTemplate>
-                                                </ComboBox.ItemTemplate>
-                                                <ComboBoxItem Content="Tất cả trạng thái" Tag="all" Background="#FFFFFF" Foreground="#000000" TextElement.Foreground="#000000"/>
-                                                <ComboBoxItem Content="Hoạt động" Tag="active" Background="#FFFFFF" Foreground="#000000" TextElement.Foreground="#000000"/>
-                                                <ComboBoxItem Content="Đã khóa" Tag="disabled" Background="#FFFFFF" Foreground="#000000" TextElement.Foreground="#000000"/>
+                                            <ComboBox x:Name="UserStatusFilter" Width="135" Height="34" Margin="0,0,7,6"
+                                                      Background="#17243A" Foreground="#F8FAFC" TextElement.Foreground="#F8FAFC"
+                                                      BorderBrush="#64748B" BorderThickness="1" Padding="6,3"
+                                                      SelectedIndex="0" SelectionChanged="UserFilter_Changed">
+                                                <ComboBox.ItemContainerStyle>
+                                                    <Style TargetType="ComboBoxItem">
+                                                        <Setter Property="Background" Value="#17243A"/>
+                                                        <Setter Property="Foreground" Value="#F8FAFC"/>
+                                                        <Setter Property="TextElement.Foreground" Value="#F8FAFC"/>
+                                                        <Setter Property="Padding" Value="8,6"/>
+                                                        <Style.Triggers>
+                                                            <Trigger Property="IsHighlighted" Value="True">
+                                                                <Setter Property="Background" Value="#29415F"/>
+                                                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                                                            </Trigger>
+                                                            <Trigger Property="IsSelected" Value="True">
+                                                                <Setter Property="Background" Value="#344761"/>
+                                                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                                                            </Trigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ComboBox.ItemContainerStyle>
+                                                <ComboBoxItem Content="Tất cả trạng thái" Tag="all"/>
+                                                <ComboBoxItem Content="Hoạt động" Tag="active"/>
+                                                <ComboBoxItem Content="Đã khóa" Tag="disabled"/>
                                             </ComboBox>
                                             <Button Content="LÀM MỚI" Click="ReloadUsers_Click" Padding="12,7" Margin="0,0,0,6" Background="#263750"/>
                                         </WrapPanel>

@@ -294,11 +294,11 @@ public sealed class SystemDiagnosticsService
                     foreach (var name in key.GetValueNames())
                     {
                         var value = Convert.ToString(key.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames)) ?? "";
-                        b.AppendLine($"{hive.Item2}\{path} :: {name} = {value}");
+                        b.AppendLine($"{hive.Item2}\\{path} :: {name} = {value}");
                         count++;
                     }
                 }
-                catch (Exception ex) { b.AppendLine($"Không đọc được {hive.Item2}\{path}: {ex.Message}"); }
+                catch (Exception ex) { b.AppendLine($"Không đọc được {hive.Item2}\\{path}: {ex.Message}"); }
             }
         }
 

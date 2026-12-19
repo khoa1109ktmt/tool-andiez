@@ -130,10 +130,21 @@ public sealed class AuthService
             CurrentProfile = null;
             return null;
         }
-        catch (JsonException)
+        catch (JsonException ex)
         {
+            App.WriteLog("Saved login session contains invalid JSON; returning to login", ex);
             ClearSavedSession();
             CurrentProfile = null;
+            return null;
+        }
+        catch (Exception ex)
+        {
+            // WMI, file-system, DPAPI, network, and unexpected profile errors are
+            // recoverable at startup: discard the remembered session and show login.
+            App.WriteLog("Saved login session could not be restored; returning to login", ex);
+            ClearSavedSession();
+            CurrentProfile = null;
+            _accessToken = null;
             return null;
         }
     }

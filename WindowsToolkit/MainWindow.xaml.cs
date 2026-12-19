@@ -525,16 +525,10 @@ public partial class MainWindow : Window
     private static void ApplyDiskGaugeText(CircularGauge gauge, string detail)
     {
         var parts = detail.Split(" • ", 2, StringSplitOptions.None);
-        if (parts.Length == 2)
-        {
-            gauge.SecondaryText = parts[0];
-            gauge.DetailText = parts[1];
-        }
-        else
-        {
-            gauge.SecondaryText = string.Empty;
-            gauge.DetailText = detail;
-        }
+        gauge.SecondaryText = parts.Length == 2 ? parts[0] : string.Empty;
+
+        // Keep the SSD model beneath the gauge, but hide the grey C:\ free-space caption.
+        gauge.DetailText = string.Empty;
     }
 
     private async Task RefreshLiveMetricsAsync()

@@ -6,6 +6,7 @@ using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.Win32;
 
 namespace WindowsToolkit;
@@ -183,6 +184,13 @@ public sealed class SystemDiagnosticsService
         return "BÊN THỨ BA / OEM - CẦN ĐỐI CHIẾU";
     }
 
+    private static string ExtractServiceName(string? objectPath)
+    {
+        if (string.IsNullOrWhiteSpace(objectPath)) return "";
+        var match = Regex.Match(objectPath, @"Name=""([^""]+)""", RegexOptions.IgnoreCase);
+        return match.Success ? match.Groups[1].Value : "";
+    }
+
     public string GetFullServiceInventory(IProgress<string>? progress = null)
     {
         var b = new StringBuilder("KIỂM KÊ TOÀN BỘ WINDOWS SERVICES (CHỈ ĐỌC)\r\n");
@@ -192,6 +200,27 @@ public sealed class SystemDiagnosticsService
             using var searcher = new ManagementObjectSearcher("SELECT Name, DisplayName, Description, State, StartMode, StartName, PathName, ProcessId FROM Win32_Service");
             using var results = searcher.Get();
             var services = results.Cast<ManagementObject>().ToList();
+            var relationships = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                using var dependencySearcher = new ManagementObjectSearcher("SELECT Antecedent, Dependent FROM Win32_DependentService");
+                foreach (ManagementObject relation in dependencySearcher.Get())
+                {
+                    using (relation)
+                    {
+                        var antecedent = ExtractServiceName(Convert.ToString(relation["Antecedent"]));
+                        var dependent = ExtractServiceName(Convert.ToString(relation["Dependent"]));
+                        if (!string.IsNullOrWhiteSpace(antecedent) && !string.IsNullOrWhiteSpace(dependent))
+                        {
+                            if (!relationships.TryGetValue(dependent, out var requires)) relationships[dependent] = requires = new List<string>();
+                            requires.Add(antecedent);
+                            if (!relationships.TryGetValue(antecedent, out var dependents)) relationships[antecedent] = dependents = new List<string>();
+                            dependents.Add("used by " + dependent);
+                        }
+                    }
+                }
+            }
+            catch { /* Relationship provider may be unavailable on some Windows editions. */ }
             var index = 0;
             foreach (var service in services.OrderBy(x => Convert.ToString(x["DisplayName"])))
             {
@@ -212,6 +241,17 @@ public sealed class SystemDiagnosticsService
                     b.AppendLine($"  State: {state} • Startup: {start} • PID: {pid} • RunAs: {service["StartName"]}");
                     if (!string.IsNullOrWhiteSpace(description)) b.AppendLine("  Mô tả: " + description);
                     if (!string.IsNullOrWhiteSpace(path)) b.AppendLine("  Image: " + path);
+                    if (pid > 0)
+                    {
+                        try
+                        {
+                            using var owner = Process.GetProcessById((int)pid);
+                            b.AppendLine($"  Process: {owner.ProcessName} • Working Set: {owner.WorkingSet64 / 1048576d:0.0} MB • Private: {owner.PrivateMemorySize64 / 1048576d:0.0} MB");
+                        }
+                        catch { b.AppendLine("  Process: PID không còn tồn tại hoặc không đủ quyền đọc."); }
+                    }
+                    if (relationships.TryGetValue(name, out var linked))
+                        b.AppendLine("  Dependencies / dependents: " + string.Join(", ", linked.Distinct(StringComparer.OrdinalIgnoreCase)));
                     b.AppendLine("  Khuyến nghị: " + advice);
                 }
                 index++;
@@ -295,7 +335,33 @@ public sealed class SystemDiagnosticsService
         catch (Exception ex) { b.AppendLine("Không truy vấn được Win32_StartupCommand: " + ex.Message); }
 
         b.AppendLine();
-        b.AppendLine($"Mục khởi động đọc được: {count}");
+        b.AppendLine("SCHEDULED TASKS (tối đa 80 dòng đầu; chỉ đọc)");
+        try
+        {
+            using var taskProcess = new Process
+            {
+                StartInfo = new ProcessStartInfo("schtasks.exe", "/Query /FO LIST /V")
+                {
+                    UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true,
+                    CreateNoWindow = true
+                }
+            };
+            taskProcess.Start();
+            var taskOutput = taskProcess.StandardOutput.ReadToEnd();
+            var taskError = taskProcess.StandardError.ReadToEnd();
+            if (!taskProcess.WaitForExit(20000)) { taskProcess.Kill(true); b.AppendLine("Scheduled Task query timed out."); }
+            else
+            {
+                foreach (var line in taskOutput.Split(new[] { "\\r\\n", "\\n" }, StringSplitOptions.RemoveEmptyEntries).Take(80))
+                    b.AppendLine(line);
+                if (!string.IsNullOrWhiteSpace(taskError)) b.AppendLine(taskError);
+                b.AppendLine("(Danh sách được giới hạn để tránh báo cáo quá dài.)");
+            }
+        }
+        catch (Exception ex) { b.AppendLine("Không đọc được Scheduled Tasks: " + ex.Message); }
+
+        b.AppendLine();
+        b.AppendLine($"Mục khởi động Registry / folder đọc được: {count}");
         b.AppendLine("Không tự xóa khóa Registry chỉ vì đường dẫn ứng dụng không còn tồn tại. Cần xác minh nhà phát hành, chữ ký, file đích và phụ thuộc trước khi kết luận mục mồ côi.");
         b.AppendLine("Không xóa khóa Services, chính sách bảo mật, Defender, Firewall, Windows Update hoặc khóa dùng chung.");
         progress?.Report("100|Đã hoàn tất kiểm tra Startup và Registry.");

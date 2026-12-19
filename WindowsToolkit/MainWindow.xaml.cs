@@ -62,8 +62,17 @@ public partial class MainWindow : Window
         _trayIcon.DoubleClick += (_, _) => RestoreFromTray();
         VersionText.Text = $"Version {Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.1.0"}";
         CreateDesktopShortcutIfMissing();
-        AdminLabel.Text = profile.Email + " • " + profile.Role.ToUpperInvariant();
-        UserManagementNavButton.Visibility = string.Equals(profile.Role, "admin", StringComparison.OrdinalIgnoreCase) && string.Equals(profile.Status, "active", StringComparison.OrdinalIgnoreCase) ? Visibility.Visible : Visibility.Collapsed;
+        // Supabase JSON may explicitly contain null even though the model properties are non-nullable.
+        // Normalize defensively so a malformed profile cannot crash the main window constructor.
+        var profileEmail = string.IsNullOrWhiteSpace(profile.Email) ? "Tài khoản" : profile.Email.Trim();
+        var profileRole = string.IsNullOrWhiteSpace(profile.Role) ? "user" : profile.Role.Trim();
+        var profileStatus = string.IsNullOrWhiteSpace(profile.Status) ? "disabled" : profile.Status.Trim();
+        AdminLabel.Text = profileEmail + " • " + profileRole.ToUpperInvariant();
+        UserManagementNavButton.Visibility =
+            string.Equals(profileRole, "admin", StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(profileStatus, "active", StringComparison.OrdinalIgnoreCase)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
         try
         {
             ShowDashboard();

@@ -427,11 +427,11 @@ public partial class MainWindow : Window
 
     private void OptimizeRam()
     {
-        var deepMemoryReport = _diagnostics.GetDeepMemoryReport();
+        var beforeMemoryReport = _diagnostics.GetDeepMemoryReport();
         var candidates = _tools.GetRamOptimizationCandidates();
         if (candidates.Count == 0)
         {
-            ShowOutput(deepMemoryReport + "\r\nNo eligible visible applications using at least 150 MB of RAM were found. No processes were changed.");
+            ShowOutput(beforeMemoryReport + "\r\nNo eligible visible applications using at least 150 MB of RAM were found. No processes were changed.");
             RefreshDashboard();
             return;
         }
@@ -453,7 +453,8 @@ public partial class MainWindow : Window
             closed.AppendLine(result);
         }
 
-        ShowOutput(deepMemoryReport + "\r\n" + report + "\r\nRESULTS\r\n" + (closed.Length == 0 ? "No applications were closed." : closed.ToString()) +
+        var afterMemoryReport = _diagnostics.GetDeepMemoryReport();
+        ShowOutput("===== BEFORE =====\r\n" + beforeMemoryReport + "\r\n===== AFTER =====\r\n" + afterMemoryReport + "\r\n" + report + "\r\nRESULTS\r\n" + (closed.Length == 0 ? "No applications were closed." : closed.ToString()) +
                    "\r\nWindows manages standby/cache memory automatically. A lower RAM percentage is not always better; do not close apps you need.");
         RefreshDashboard();
     }

@@ -182,16 +182,15 @@ public sealed class ToolkitService
     private static void GuardProtected(string name) { if (string.Equals(name, Spooler, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Print Spooler is protected and cannot be modified."); }
     public string ApplyServiceProfile()
     {
-        RequireAdmin(); SaveBaseline(); var b = new StringBuilder("OPTIONAL SERVICE PROFILE\r\n");
-        var settings = new Dictionary<string, string> { ["SysMain"]="disabled", ["WSearch"]="demand", ["Fax"]="disabled", ["RemoteRegistry"]="disabled", ["RetailDemo"]="disabled", ["MapsBroker"]="demand", ["WMPNetworkSvc"]="demand" };
-        foreach (var item in settings)
-        {
-            GuardProtected(item.Key); if (!ServiceExists(item.Key)) { b.AppendLine($"{item.Key}: not installed, skipped"); continue; }
-            var result = Run("sc.exe", $"config \"{item.Key}\" start= {item.Value}");
-            if (item.Value == "disabled") result += Environment.NewLine + Run("sc.exe", $"stop \"{item.Key}\"");
-            b.AppendLine($"{item.Key} -> {item.Value}\r\n{result}");
-        }
-        Log("Optional service profile applied."); return b.ToString();
+        // A static, one-click service profile can disable features that a particular
+        // PC relies on. Keep the legacy action read-only and direct users to the full
+        // inventory; per-service changes must be evidence-based and individually approved.
+        var report = new StringBuilder("SERVICE PROFILE NOT APPLIED • SAFE MODE\\r\\n");
+        report.AppendLine("Không có dịch vụ nào bị tắt, dừng hoặc đổi kiểu khởi động.");
+        report.AppendLine("Lý do: danh sách cố định không thể biết máy đang dùng Search, SysMain, Fax, Maps, Media Sharing hoặc Remote Registry.");
+        report.AppendLine("Hãy chạy 'Quét chuyên sâu toàn bộ Windows Services', xác minh phụ thuộc và nhu cầu thực tế trước khi thay đổi từng dịch vụ.");
+        report.AppendLine("Windows Update, Defender, Firewall, RPC, DHCP/DNS, âm thanh, driver và dịch vụ lõi luôn cần được bảo vệ.");
+        return report.ToString();
     }
     public string RestoreServices()
     {
@@ -233,60 +232,27 @@ public sealed class ToolkitService
     }
     private IEnumerable<string> GetCachePaths()
     {
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var path in CachePaths)
-            if (seen.Add(path)) yield return path;
-
-        // Discover common regenerable cache folders in standard application-data locations.
-        // Do not scan Documents, Downloads, application install folders, or user profile roots.
-        var cacheFolderNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        // Deliberate allowlist: never recursively delete arbitrary folders named "Cache".
+        // Preserve browser cookies, credentials, profiles, game saves, and application settings.
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        var paths = new[]
         {
-            "Cache", "Caches", "Code Cache", "GPUCache", "ShaderCache",
-            "DawnCache", "GrShaderCache", "Media Cache"
+            Path.GetTempPath(),
+            Path.Combine(windows, "Temp"),
+            Path.Combine(local, "D3DSCache"),
+            Path.Combine(local, "NVIDIA", "DXCache"),
+            Path.Combine(local, "NVIDIA", "GLCache"),
+            Path.Combine(local, "NVIDIA Corporation", "NV_Cache"),
+            Path.Combine(roaming, "discord", "Cache"),
+            Path.Combine(roaming, "discord", "Code Cache"),
+            Path.Combine(roaming, "discord", "GPUCache"),
+            Path.Combine(local, "Google", "Chrome", "User Data", "Default", "Cache", "Cache_Data"),
+            Path.Combine(local, "Microsoft", "Edge", "User Data", "Default", "Cache", "Cache_Data")
         };
-        var roots = new[]
-        {
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData)
-        }.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase);
-
-        foreach (var root in roots)
-        {
-            var pending = new Stack<(string Path, int Depth)>();
-            pending.Push((root, 0));
-            while (pending.Count > 0)
-            {
-                var current = pending.Pop();
-                if (current.Depth >= 10) continue;
-                string[] children;
-                try { children = Directory.GetDirectories(current.Path); }
-                catch { continue; }
-
-                foreach (var child in children)
-                {
-                    string? discoveredCache = null;
-                    string? nextDirectory = null;
-                    try
-                    {
-                        var info = new DirectoryInfo(child);
-                        if ((info.Attributes & FileAttributes.ReparsePoint) != 0) continue;
-                        if (cacheFolderNames.Contains(info.Name))
-                            discoveredCache = info.FullName;
-                        else
-                            nextDirectory = info.FullName;
-                    }
-                    catch { }
-
-                    if (discoveredCache is not null)
-                    {
-                        if (seen.Add(discoveredCache)) yield return discoveredCache;
-                    }
-                    else if (nextDirectory is not null)
-                        pending.Push((nextDirectory, current.Depth + 1));
-                }
-            }
-        }
+        return paths.Where(path => !string.IsNullOrWhiteSpace(path))
+            .Distinct(StringComparer.OrdinalIgnoreCase);
     }
     public string ClearGpuCache(IProgress<string>? progress = null)
     {

@@ -25,6 +25,7 @@ public partial class MainWindow : Window
 {
     private readonly AuthService _auth;
     private readonly ToolkitService _tools = new();
+    private readonly SystemDiagnosticsService _diagnostics = new();
     private readonly WindowsActivationService _activation = new();
     private readonly UpdateService _updater = new();
     private readonly DispatcherTimer _metricsTimer = new() { Interval = TimeSpan.FromSeconds(3) };
@@ -426,10 +427,11 @@ public partial class MainWindow : Window
 
     private void OptimizeRam()
     {
+        var beforeMemoryReport = _diagnostics.GetDeepMemoryReport();
         var candidates = _tools.GetRamOptimizationCandidates();
         if (candidates.Count == 0)
         {
-            ShowOutput("No eligible visible applications using at least 150 MB of RAM were found. No processes were changed.");
+            ShowOutput(beforeMemoryReport + "\r\nNo eligible visible applications using at least 150 MB of RAM were found. No processes were changed.");
             RefreshDashboard();
             return;
         }
@@ -451,7 +453,8 @@ public partial class MainWindow : Window
             closed.AppendLine(result);
         }
 
-        ShowOutput(report + "\r\nRESULTS\r\n" + (closed.Length == 0 ? "No applications were closed." : closed.ToString()) +
+        var afterMemoryReport = _diagnostics.GetDeepMemoryReport();
+        ShowOutput("===== BEFORE =====\r\n" + beforeMemoryReport + "\r\n===== AFTER =====\r\n" + afterMemoryReport + "\r\n" + report + "\r\nRESULTS\r\n" + (closed.Length == 0 ? "No applications were closed." : closed.ToString()) +
                    "\r\nWindows manages standby/cache memory automatically. A lower RAM percentage is not always better; do not close apps you need.");
         RefreshDashboard();
     }
@@ -736,15 +739,17 @@ public partial class MainWindow : Window
     private void Dashboard_Click(object s, RoutedEventArgs e) => ShowDashboard();
     private void Services_Click(object s, RoutedEventArgs e)
     {
-        SetPage("Quản lý dịch vụ", "Kiểm tra và quản lý một số dịch vụ Windows tùy chọn.", "Ứng dụng lưu bản sao thiết lập ban đầu trước lần thay đổi đầu tiên. Windows Update, Defender, âm thanh, mạng, RPC, NVIDIA và Print Spooler luôn được bảo vệ.");
-        AddAction("Kiểm tra dịch vụ đã chọn", () => ShowOutput(_tools.GetServiceReport()));
-        AddAction("Áp dụng cấu hình dịch vụ tùy chọn", () => { if (Confirm("Áp dụng cấu hình dịch vụ tùy chọn? Các dịch vụ được liệt kê có thể bị thay đổi hoặc dừng.")) ShowOutput(_tools.ApplyServiceProfile()); }, true);
+        SetPage("Quản lý dịch vụ", "Kiểm kê toàn bộ dịch vụ Windows, phân loại theo chức năng và đưa ra khuyến nghị dựa trên trạng thái thực tế.", "Mặc định chỉ quét và phân tích. Không tắt hàng loạt dịch vụ; bảo vệ Defender, Firewall, Windows Update, mạng, RPC, driver và dịch vụ lõi. Sao lưu trước mọi thay đổi.");
+        AddAsyncAction("Quét chuyên sâu toàn bộ Windows Services", async progress => await Task.Run(() => _diagnostics.GetFullServiceInventory(progress)));
+        AddAction("Kiểm tra nhóm dịch vụ tùy chọn hiện có", () => ShowOutput(_tools.GetServiceReport()));
+        AddAction("Xem cấu hình dịch vụ tùy chọn (chế độ an toàn)", () => ShowOutput(_tools.ApplyServiceProfile()));
         AddAction("Khôi phục thiết lập dịch vụ ban đầu", () => { if (Confirm("Khôi phục kiểu khởi động và trạng thái chạy ban đầu của các dịch vụ?")) ShowOutput(_tools.RestoreServices()); });
     }
     private void Cleaner_Click(object s, RoutedEventArgs e)
     {
         SetPage("Dọn rác & bộ nhớ đệm", "Quét và dọn tệp tạm cùng bộ nhớ đệm của ứng dụng được hỗ trợ.", "Hãy đóng game, trình duyệt và Discord trước khi dọn. Cache sẽ được tạo lại khi cần nên lần mở game đầu tiên có thể tải chậm hơn. Không xóa cookie, mật khẩu, lịch sử duyệt web, dữ liệu game hay tài liệu cá nhân.");
-        AddAsyncAction("Quét dung lượng cache", async progress => { progress.Report("10|Đang quét các thư mục tạm và cache..."); var result = await Task.Run(() => _tools.ScanCleanup(progress)); progress.Report("100|Đã quét xong."); return result; });
+        AddAsyncAction("Phân tích cache chuyên sâu theo ứng dụng", async progress => await Task.Run(() => _diagnostics.GetDeepCacheInventory(progress)));
+        AddAsyncAction("Quét dung lượng cache hiện có", async progress => { progress.Report("10|Đang quét các thư mục tạm và cache..."); var result = await Task.Run(() => _tools.ScanCleanup(progress)); progress.Report("100|Đã quét xong."); return result; });
         AddAsyncAction("Dọn tệp tạm & cache", async progress => { if (!Confirm("Xóa tệp trong các thư mục TEMP và cache đã liệt kê? Tệp đang được sử dụng sẽ được bỏ qua.")) return "Đã hủy thao tác dọn dẹp."; progress.Report("10|Đang dọn tệp tạm và cache..."); var result = await Task.Run(() => _tools.CleanCaches(progress)); progress.Report("100|Đã hoàn tất dọn dẹp."); return result; }, true);
         AddAction("Mở cài đặt Bộ nhớ Windows", () => Process.Start(new ProcessStartInfo("ms-settings:storagesense") { UseShellExecute = true }));
     }
@@ -767,18 +772,27 @@ public partial class MainWindow : Window
     }
     private void Network_Click(object s, RoutedEventArgs e)
     {
-        SetPage("Chẩn đoán mạng", "Kiểm tra phân giải DNS, ping và khả năng kết nối Internet.", "Một số mạng có thể chặn ping dù HTTPS vẫn hoạt động. Đổi DNS Google có thể giúp xử lý lỗi phân giải tên miền nhưng không đảm bảo khắc phục mọi sự cố tuyến mạng hoặc máy chủ Steam. Cấu hình DNS cần quyền Quản trị viên và sẽ sao lưu thiết lập cũ.");
-        AddAction("Kiểm tra ping Google.com", async () => ShowOutput(await _tools.NetworkTestAsync()));
+        SetPage("Chẩn đoán mạng", "Kiểm tra adapter, IP, gateway, DNS, Internet HTTPS và khả năng truy cập Steam theo từng bước.", "Chẩn đoán trước khi sửa. Chỉ cân nhắc đổi DNS nếu có bằng chứng lỗi phân giải tên miền. DNS gốc được sao lưu; không tự reset Winsock/TCP-IP hoặc DHCP.");
+        AddAsyncAction("Chẩn đoán mạng chuyên sâu (Adapter → Gateway → DNS → Internet → Steam)", async progress => await _diagnostics.DiagnoseNetworkAsync(progress));
+        AddAction("Kiểm tra ping Google.com (cơ bản)", async () => ShowOutput(await _tools.NetworkTestAsync()));
         AddAction("Mở cài đặt mạng", () => Process.Start(new ProcessStartInfo("ms-settings:network-status") { UseShellExecute = true }));
-        AddAsyncAction("Cấu hình DNS để vào Steam", async progress =>
+        AddAsyncAction("Đặt DNS Cloudflare (chỉ dùng khi DNS lỗi)", async progress =>
         {
-            progress.Report("5|Đang kiểm tra quyền quản trị viên...");
-            if (!IsAdministrator())
-                throw new InvalidOperationException("Hãy chạy Windows Toolkit bằng quyền Quản trị viên để thay đổi DNS.");
+            if (!Confirm("Chỉ tiếp tục nếu bước chẩn đoán xác nhận lỗi DNS. Cấu hình DNS hiện tại sẽ được sao lưu và có thể cần khởi động lại Steam. Tiếp tục?")) return "Đã hủy thay đổi DNS.";
             progress.Report("20|Đang sao lưu DNS hiện tại và kiểm tra card mạng...");
+            var result = await _diagnostics.ConfigureCloudflareDnsAsync();
+            progress.Report("85|Đang kiểm tra lại phân giải DNS Steam...");
+            var retest = await _diagnostics.DiagnoseNetworkAsync(progress);
+            return result + "\r\n\r\n===== KIỂM TRA LẠI SAU KHI ĐỔI DNS =====\r\n" + retest;
+        }, true);
+        AddAsyncAction("Đặt DNS Google (chỉ dùng khi DNS lỗi)", async progress =>
+        {
+            if (!Confirm("Chỉ tiếp tục nếu bước chẩn đoán xác nhận lỗi DNS. DNS hiện tại sẽ được sao lưu và có thể cần khởi động lại Steam. Tiếp tục?")) return "Đã hủy thay đổi DNS.";
+            progress.Report("20|Đang sao lưu DNS hiện tại và cấu hình Google DNS...");
             var result = await _tools.ConfigureGoogleDnsAsync();
-            progress.Report("100|Đã cấu hình DNS và làm mới bộ nhớ đệm DNS.");
-            return result;
+            progress.Report("85|Đang kiểm tra lại phân giải DNS Steam...");
+            var retest = await _diagnostics.DiagnoseNetworkAsync(progress);
+            return result + "\r\n\r\n===== KIỂM TRA LẠI SAU KHI ĐỔI DNS =====\r\n" + retest;
         }, true);
     }
     private void Repair_Click(object s, RoutedEventArgs e)
@@ -793,6 +807,7 @@ public partial class MainWindow : Window
     private void Restore_Click(object s, RoutedEventArgs e)
     {
         SetPage("Trung tâm khôi phục", "Quản lý các bản sao lưu cần thiết để hoàn tác thay đổi do ứng dụng thực hiện.", "Bản thiết lập dịch vụ được lưu trước lần chỉnh sửa đầu tiên. Bản sao lưu Registry chỉ dùng để khôi phục khi cần, không tự động nhập lại vào Windows.");
+        AddAsyncAction("Kiểm tra Startup và Registry (chỉ đọc)", async progress => await Task.Run(() => _diagnostics.GetStartupAndRegistryAudit(progress)));
         AddAction("Mở thư mục sao lưu", () => _tools.OpenBackupFolder());
         AddAction("Khôi phục thiết lập dịch vụ", () => { if (Confirm("Khôi phục thiết lập khởi động dịch vụ từ bản sao lưu ban đầu?")) ShowOutput(_tools.RestoreServices()); });
         AddAction("Mở ứng dụng khởi động", () => Process.Start(new ProcessStartInfo("ms-settings:startupapps") { UseShellExecute = true }));
@@ -801,7 +816,8 @@ public partial class MainWindow : Window
     private void CpuFix_Click(object s, RoutedEventArgs e)
     {
         SetPage("Kiểm tra CPU", "Kiểm tra tải CPU và liệt kê các tiến trình đang sử dụng tài nguyên.", "Chức năng chỉ chẩn đoán, không tự ý dừng tiến trình hay dịch vụ. Dùng kết quả hiển thị để xác định ứng dụng gây tải CPU cao.");
-        AddAction("Tạo báo cáo CPU / tiến trình", () => ShowOutput(_tools.GetCpuReport()));
+        AddAsyncAction("Phân tích CPU chuyên sâu (lấy mẫu 1 giây)", async progress => await _diagnostics.GetDeepCpuReportAsync(progress));
+        AddAction("Tạo báo cáo CPU / tiến trình cơ bản", () => ShowOutput(_tools.GetCpuReport()));
         AddAction("Mở Trình quản lý tác vụ", () => Process.Start("taskmgr.exe"));
     }
     private void Disk_Click(object s, RoutedEventArgs e)

@@ -495,18 +495,18 @@
                                         <WrapPanel Margin="0,0,0,7">
                                             <TextBox x:Name="UserSearchBox" Width="210" Height="34" Padding="8,5" Margin="0,0,7,6" Background="#111C30" Foreground="#F8FAFC" BorderBrush="#475569" TextChanged="UserFilter_Changed" ToolTip="Tìm theo email hoặc tên hiển thị"/>
                                             <!-- Explicit item template forces black text in both the closed selection display and popup. -->
-                                            <ComboBox x:Name="UserRoleFilter" Width="125" Height="34" Margin="0,0,7,6" Background="#FFFFFF" Foreground="#000000" TextElement.Foreground="#000000" BorderBrush="#94A3B8" SelectedIndex="0" SelectionChanged="UserFilter_Changed">
+                                            <ComboBox x:Name="UserRoleFilter" Width="125" Height="34" Margin="0,0,7,6" Background="#17243A" Foreground="#F8FAFC" TextElement.Foreground="#F8FAFC" BorderBrush="#475569" SelectedIndex="0" SelectionChanged="UserFilter_Changed">
                                                 <ComboBox.ItemTemplate>
                                                     <DataTemplate>
-                                                        <TextBlock Text="{Binding Content}" Foreground="#000000"/>
+                                                        <TextBlock Text="{Binding Content}" Foreground="#F8FAFC"/>
                                                     </DataTemplate>
                                                 </ComboBox.ItemTemplate>
-                                                <ComboBoxItem Content="Tất cả role" Tag="all" Background="#FFFFFF" Foreground="#000000" TextElement.Foreground="#000000"/>
+                                                <ComboBoxItem Content="Tất cả role" Tag="all" Background="#17243A" Foreground="#F8FAFC" TextElement.Foreground="#F8FAFC"/>
                                                 <ComboBoxItem Content="ADMIN" Tag="admin" Background="#FFFFFF" Foreground="#000000" TextElement.Foreground="#000000"/>
                                                 <ComboBoxItem Content="VIP" Tag="vip" Background="#FFFFFF" Foreground="#000000" TextElement.Foreground="#000000"/>
                                                 <ComboBoxItem Content="USER" Tag="user" Background="#FFFFFF" Foreground="#000000" TextElement.Foreground="#000000"/>
                                             </ComboBox>
-                                            <ComboBox x:Name="UserStatusFilter" Width="135" Height="34" Margin="0,0,7,6" Background="#FFFFFF" Foreground="#000000" TextElement.Foreground="#000000" BorderBrush="#94A3B8" SelectedIndex="0" SelectionChanged="UserFilter_Changed">
+                                            <ComboBox x:Name="UserStatusFilter" Width="135" Height="34" Margin="0,0,7,6" Background="#17243A" Foreground="#F8FAFC" TextElement.Foreground="#F8FAFC" BorderBrush="#475569" SelectedIndex="0" SelectionChanged="UserFilter_Changed">
                                                 <ComboBox.ItemTemplate>
                                                     <DataTemplate>
                                                         <TextBlock Text="{Binding Content}" Foreground="#000000"/>

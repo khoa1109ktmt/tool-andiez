@@ -8,6 +8,7 @@ using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Threading;
 using Microsoft.Win32;
 
 namespace WindowsToolkit;
@@ -173,7 +174,7 @@ public sealed class SystemOptimizationService
         return b.ToString();
     }
 
-    public string SetOptionalServiceStartup(string name, string mode)
+    public string SetOptionalServiceStartup(string name, string mode, bool stopIfRunning = false)
     {
         RequireAdministrator();
         name = (name ?? "").Trim();
@@ -194,6 +195,22 @@ public sealed class SystemOptimizationService
         try
         {
             RunSc("config", name, "start=", StartupArgument(mode));
+            if (mode.Equals("Disabled", StringComparison.OrdinalIgnoreCase) &&
+                service.State.Equals("Running", StringComparison.OrdinalIgnoreCase) && stopIfRunning)
+            {
+                RunSc("stop", name);
+                var stopped = false;
+                for (var attempt = 0; attempt < 30; attempt++)
+                {
+                    Thread.Sleep(500);
+                    if (ReadService(name).State.Equals("Stopped", StringComparison.OrdinalIgnoreCase))
+                    {
+                        stopped = true;
+                        break;
+                    }
+                }
+                if (!stopped) throw new TimeoutException("Đã gửi lệnh dừng nhưng Service chưa chuyển sang Stopped sau 15 giây.");
+            }
             var verified = ReadService(name);
             var expected = mode.Equals("Disabled", StringComparison.OrdinalIgnoreCase) ? "Disabled" :
                 mode.Equals("Manual", StringComparison.OrdinalIgnoreCase) ? "Manual" : "Auto";
@@ -202,12 +219,19 @@ public sealed class SystemOptimizationService
 
             return $"ĐÃ CẬP NHẬT SERVICE: {verified.DisplayName} ({name})\r\nStartMode mới: {verified.StartMode}\r\nTrạng thái hiện tại: {verified.State}\r\nBản sao lưu trước thay đổi: {backupPath}\r\n" +
                 (mode.Equals("Disabled", StringComparison.OrdinalIgnoreCase) && verified.State.Equals("Running", StringComparison.OrdinalIgnoreCase)
-                    ? "Lưu ý: dịch vụ đang chạy chưa bị dừng. Windows Toolkit không tự dừng tiến trình dịch vụ; Disabled ngăn dịch vụ khởi động lần sau."
+                    ? "Lưu ý: dịch vụ đang chạy chưa bị dừng. Có thể khởi động lại Windows để áp dụng hoàn toàn."
                     : "Đã xác minh lại cấu hình từ Windows.");
         }
         catch
         {
-            try { RunSc("config", name, "start=", StartupArgument(service.StartMode)); } catch { }
+            try
+            {
+                RunSc("config", name, "start=", StartupArgument(service.StartMode));
+                if (service.State.Equals("Running", StringComparison.OrdinalIgnoreCase) &&
+                    ReadService(name).State.Equals("Stopped", StringComparison.OrdinalIgnoreCase))
+                    RunSc("start", name);
+            }
+            catch { }
             throw;
         }
     }

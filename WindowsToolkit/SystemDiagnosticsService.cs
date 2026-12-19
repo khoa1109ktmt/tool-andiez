@@ -367,6 +367,153 @@ public sealed class SystemDiagnosticsService
         return b.ToString();
     }
 
+
+    public string GetDeepCacheInventory(IProgress<string>? progress = null)
+    {
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        var common = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+        var candidates = new (string Label, string Path, string Safety)[]
+        {
+            ("Windows TEMP", Path.Combine(windows, "Temp"), "Temporary files; skip files in use"),
+            ("User TEMP", Path.GetTempPath(), "Temporary files; skip files in use"),
+            ("DirectX shader cache", Path.Combine(local, "D3DSCache"), "Regenerable shader cache"),
+            ("NVIDIA DX cache", Path.Combine(local, "NVIDIA", "DXCache"), "Regenerable GPU cache"),
+            ("NVIDIA GL cache", Path.Combine(local, "NVIDIA", "GLCache"), "Regenerable GPU cache"),
+            ("NVIDIA NV cache", Path.Combine(local, "NVIDIA Corporation", "NV_Cache"), "Regenerable GPU cache"),
+            ("Discord cache", Path.Combine(roaming, "discord", "Cache"), "Cache only; preserve Local Storage and user data"),
+            ("Discord code cache", Path.Combine(roaming, "discord", "Code Cache"), "Regenerable code cache"),
+            ("Discord GPU cache", Path.Combine(roaming, "discord", "GPUCache"), "Regenerable GPU cache"),
+            ("Chrome cache", Path.Combine(local, "Google", "Chrome", "User Data", "Default", "Cache", "Cache_Data"), "Cache only; do not touch Cookies/Login Data"),
+            ("Edge cache", Path.Combine(local, "Microsoft", "Edge", "User Data", "Default", "Cache", "Cache_Data"), "Cache only; do not touch Cookies/Login Data"),
+            ("Delivery Optimization", Path.Combine(common, "Microsoft", "Windows", "DeliveryOptimization", "Cache"), "Windows-managed; inspect only, use Windows Storage settings to clean")
+        };
+
+        var b = new StringBuilder("DEEP CACHE ANALYZER • CHỈ QUÉT, KHÔNG XÓA\r\n");
+        long total = 0;
+        var found = 0;
+        for (var i = 0; i < candidates.Length; i++)
+        {
+            var item = candidates[i];
+            if (!Directory.Exists(item.Path))
+            {
+                b.AppendLine($"[Không có] {item.Label}: {item.Path}");
+                continue;
+            }
+            long bytes = 0;
+            var files = 0;
+            var skipped = 0;
+            try
+            {
+                var pending = new Stack<string>();
+                pending.Push(item.Path);
+                while (pending.Count > 0)
+                {
+                    var dir = pending.Pop();
+                    try
+                    {
+                        foreach (var file in Directory.EnumerateFiles(dir))
+                        {
+                            try { bytes += new FileInfo(file).Length; files++; }
+                            catch { skipped++; }
+                        }
+                        foreach (var child in Directory.EnumerateDirectories(dir))
+                        {
+                            try
+                            {
+                                if ((File.GetAttributes(child) & FileAttributes.ReparsePoint) == 0) pending.Push(child);
+                            }
+                            catch { skipped++; }
+                        }
+                    }
+                    catch { skipped++; }
+                }
+            }
+            catch { skipped++; }
+            total += bytes;
+            found++;
+            b.AppendLine($"[{item.Safety}] {item.Label}: {bytes / 1048576d:0.0} MB • {files:N0} files • skipped {skipped}");
+            b.AppendLine("  " + item.Path);
+            progress?.Report($"{(i + 1) * 100 / candidates.Length}|Đang phân tích cache ({i + 1}/{candidates.Length})...");
+        }
+
+        b.AppendLine();
+        b.AppendLine($"Thư mục tồn tại: {found}/{candidates.Length} • Tổng dung lượng ước tính: {total / 1048576d:0.0} MB");
+        b.AppendLine("Không quét/xóa Documents, Downloads, Saved Games, profile trình duyệt, cookie, mật khẩu, token đăng nhập, dữ liệu ứng dụng hoặc thư mục cài đặt.");
+        b.AppendLine("Delivery Optimization được đánh dấu chỉ kiểm tra; dùng Storage Sense/Windows Settings để dọn theo cơ chế Windows.");
+        progress?.Report("100|Đã hoàn tất Deep Cache Analyzer.");
+        return b.ToString();
+    }
+
+    public async Task<string> ConfigureCloudflareDnsAsync(CancellationToken cancellationToken = default)
+    {
+        if (!new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator))
+            throw new InvalidOperationException("Hãy chạy Windows Toolkit bằng quyền Quản trị viên để thay đổi DNS.");
+        Directory.CreateDirectory(DataDirectory);
+        var backupPath = Path.Combine(DataDirectory, $"DNS_Cloudflare_Backup_{DateTime.Now:yyyyMMdd_HHmmss}.json");
+        var escaped = backupPath.Replace("'", "''");
+        var script = $@"
+$ErrorActionPreference = 'Stop'
+$backupPath = '{escaped}'
+$adapters = @(Get-NetAdapter -Physical | Where-Object {{ $_.Status -eq 'Up' }})
+if ($adapters.Count -eq 0) {{ throw 'Không tìm thấy card mạng vật lý đang kết nối.' }}
+$backup = @()
+foreach ($adapter in $adapters) {{
+  $v4 = Get-DnsClientServerAddress -InterfaceIndex $adapter.ifIndex -AddressFamily IPv4 -ErrorAction Stop
+  $v6 = Get-DnsClientServerAddress -InterfaceIndex $adapter.ifIndex -AddressFamily IPv6 -ErrorAction SilentlyContinue
+  $backup += [pscustomobject]@{{ InterfaceIndex=$adapter.ifIndex; Name=$adapter.Name; IPv4=@($v4.ServerAddresses); IPv6=@($v6.ServerAddresses) }}
+}}
+$backup | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $backupPath -Encoding UTF8
+try {{
+  foreach ($adapter in $adapters) {{
+    Set-DnsClientServerAddress -InterfaceIndex $adapter.ifIndex -AddressFamily IPv4 -ServerAddresses @('1.1.1.1','1.0.0.1') -ErrorAction Stop
+    $binding = Get-NetAdapterBinding -Name $adapter.Name -ComponentID ms_tcpip6 -ErrorAction SilentlyContinue
+    if ($binding -and $binding.Enabled) {{
+      Set-DnsClientServerAddress -InterfaceIndex $adapter.ifIndex -AddressFamily IPv6 -ServerAddresses @('2606:4700:4700::1111','2606:4700:4700::1001') -ErrorAction Stop
+    }}
+    Write-Output ('Configured Cloudflare DNS: ' + $adapter.Name)
+  }}
+  Clear-DnsClientCache
+}} catch {{
+  foreach ($old in $backup) {{
+    try {{
+      if (@($old.IPv4).Count -gt 0) {{ Set-DnsClientServerAddress -InterfaceIndex $old.InterfaceIndex -AddressFamily IPv4 -ServerAddresses @($old.IPv4) -ErrorAction Stop }}
+      else {{ Set-DnsClientServerAddress -InterfaceIndex $old.InterfaceIndex -AddressFamily IPv4 -ResetServerAddresses -ErrorAction Stop }}
+      if (@($old.IPv6).Count -gt 0) {{ Set-DnsClientServerAddress -InterfaceIndex $old.InterfaceIndex -AddressFamily IPv6 -ServerAddresses @($old.IPv6) -ErrorAction SilentlyContinue }}
+      else {{ Set-DnsClientServerAddress -InterfaceIndex $old.InterfaceIndex -AddressFamily IPv6 -ResetServerAddresses -ErrorAction SilentlyContinue }}
+    }} catch {{ }}
+  }}
+  throw
+}}
+";
+        var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
+        using var process = new Process
+        {
+            StartInfo = new ProcessStartInfo("powershell.exe")
+            {
+                UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true,
+                CreateNoWindow = true, ArgumentList = { "-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded }
+            }
+        };
+        process.Start();
+        var outputTask = process.StandardOutput.ReadToEndAsync();
+        var errorTask = process.StandardError.ReadToEndAsync();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        try { await process.WaitForExitAsync(timeout.Token); }
+        catch (OperationCanceledException)
+        {
+            try { process.Kill(true); } catch { }
+            throw new TimeoutException("Cấu hình Cloudflare DNS quá thời gian chờ. Hãy kiểm tra lại DNS adapter.");
+        }
+        var output = await outputTask;
+        var error = await errorTask;
+        if (process.ExitCode != 0)
+            throw new InvalidOperationException("Không thể cấu hình Cloudflare DNS. Windows đã thử khôi phục cấu hình cũ.\r\n" + error + output);
+        return "CLOUDFLARE DNS ĐÃ ĐƯỢC CẤU HÌNH\r\nIPv4: 1.1.1.1 / 1.0.0.1\r\nIPv6: 2606:4700:4700::1111 / 2606:4700:4700::1001 (nếu IPv6 bật)\r\nĐã lưu DNS trước đó tại: " + backupPath + "\r\n" + output;
+    }
+
     private static async Task<bool> TestTcpAsync(string host, int port, CancellationToken token)
     {
         try

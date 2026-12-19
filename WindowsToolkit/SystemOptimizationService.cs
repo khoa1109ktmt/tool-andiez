@@ -174,7 +174,7 @@ public sealed class SystemOptimizationService
         return b.ToString();
     }
 
-    public string SetOptionalServiceStartup(string name, string mode, bool stopIfRunning = false)
+    public string SetOptionalServiceStartup(string name, string mode, bool stopIfRunning = false, bool startIfStopped = false)
     {
         RequireAdministrator();
         name = (name ?? "").Trim();
@@ -211,6 +211,22 @@ public sealed class SystemOptimizationService
                 }
                 if (!stopped) throw new TimeoutException("Đã gửi lệnh dừng nhưng Service chưa chuyển sang Stopped sau 15 giây.");
             }
+            if (mode.Equals("Automatic", StringComparison.OrdinalIgnoreCase) &&
+                service.State.Equals("Stopped", StringComparison.OrdinalIgnoreCase) && startIfStopped)
+            {
+                RunSc("start", name);
+                var started = false;
+                for (var attempt = 0; attempt < 30; attempt++)
+                {
+                    Thread.Sleep(500);
+                    if (ReadService(name).State.Equals("Running", StringComparison.OrdinalIgnoreCase))
+                    {
+                        started = true;
+                        break;
+                    }
+                }
+                if (!started) throw new TimeoutException("Đã gửi lệnh khởi động nhưng Service chưa chuyển sang Running sau 15 giây.");
+            }
             var verified = ReadService(name);
             var expected = mode.Equals("Disabled", StringComparison.OrdinalIgnoreCase) ? "Disabled" :
                 mode.Equals("Manual", StringComparison.OrdinalIgnoreCase) ? "Manual" : "Auto";
@@ -230,6 +246,9 @@ public sealed class SystemOptimizationService
                 if (service.State.Equals("Running", StringComparison.OrdinalIgnoreCase) &&
                     ReadService(name).State.Equals("Stopped", StringComparison.OrdinalIgnoreCase))
                     RunSc("start", name);
+                else if (service.State.Equals("Stopped", StringComparison.OrdinalIgnoreCase) &&
+                    ReadService(name).State.Equals("Running", StringComparison.OrdinalIgnoreCase))
+                    RunSc("stop", name);
             }
             catch { }
             throw;

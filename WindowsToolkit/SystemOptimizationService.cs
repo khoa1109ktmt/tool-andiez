@@ -487,7 +487,7 @@ public sealed class SystemOptimizationService
         if (!backupText.StartsWith("Windows Registry Editor Version 5.00", StringComparison.Ordinal))
             throw new InvalidDataException("Registry backup không có header hợp lệ.");
         var sections = Regex.Matches(backupText, @"(?m)^\[([^\]]+)\]$")
-            .Select(match => match.Groups[1].Value).ToArray();
+            .Cast<Match>().Select(match => match.Groups[1].Value).ToArray();
         if (sections.Length == 0 || sections.Any(section =>
             !section.Equals(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run", StringComparison.OrdinalIgnoreCase)))
             throw new InvalidDataException("Registry backup chứa khóa ngoài HKCU Run. Đã chặn nhập để tránh sửa Registry ngoài phạm vi.");

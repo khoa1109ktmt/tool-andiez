@@ -777,7 +777,9 @@ public partial class MainWindow : Window
             if (!Confirm($"Thay đổi Service {name} sang {mode}? Windows Toolkit sẽ kiểm tra danh sách an toàn, phụ thuộc và sao lưu cấu hình trước khi áp dụng.")) return;
             var stopNow = mode.Equals("Disabled", StringComparison.OrdinalIgnoreCase) &&
                 Confirm($"Nếu {name} đang chạy, bạn có muốn gửi lệnh dừng Service ngay bây giờ không? Chỉ chọn Có khi bạn chắc chắn không cần tính năng liên quan. Nếu chọn Không, cấu hình Disabled chỉ có hiệu lực cho lần khởi động tiếp theo.");
-            ShowOutput(_optimizer.SetOptionalServiceStartup(name, mode, stopNow));
+            var startNow = mode.Equals("Automatic", StringComparison.OrdinalIgnoreCase) &&
+                Confirm($"Nếu {name} đang dừng, bạn có muốn khởi động Service ngay bây giờ không?");
+            ShowOutput(_optimizer.SetOptionalServiceStartup(name, mode, stopNow, startNow));
         }, true);
         AddAction("Khôi phục thay đổi Service gần nhất", () =>
         {

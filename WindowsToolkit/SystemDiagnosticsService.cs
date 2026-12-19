@@ -156,7 +156,7 @@ public sealed class SystemDiagnosticsService
 
         try
         {
-            using var searcher = new ManagementObjectSearcher("SELECT Name, SettingID FROM Win32_PowerPlan WHERE IsActive=True");
+            using var searcher = new ManagementObjectSearcher("SELECT ElementName, Name, SettingID FROM Win32_PowerPlan WHERE IsActive=True");
             foreach (ManagementObject item in searcher.Get())
             {
                 using (item) b.AppendLine("Active power plan: " + item["ElementName"]);

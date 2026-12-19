@@ -855,6 +855,11 @@ public partial class MainWindow : Window
             if (!Confirm($"Chỉ xóa Value '{valueName}' nếu file EXE đích không tồn tại. Windows Toolkit sẽ export Registry trước khi xóa. Tiếp tục?")) return;
             ShowOutput(_optimizer.RemoveMissingCurrentUserStartupEntry(valueName));
         }, true);
+        AddAction("Khôi phục Registry backup gần nhất", () =>
+        {
+            if (Confirm("Nhập lại Registry backup gần nhất do Windows Toolkit tạo? Các giá trị được sao lưu sẽ được phục hồi; những giá trị mới không bị xóa."))
+                ShowOutput(_optimizer.RestoreLatestRegistryBackup());
+        }, true);
         AddAction("Mở thư mục sao lưu", () => _tools.OpenBackupFolder());
         AddAction("Khôi phục thiết lập dịch vụ", () => { if (Confirm("Khôi phục thiết lập khởi động dịch vụ từ bản sao lưu ban đầu?")) ShowOutput(_tools.RestoreServices()); });
         AddAction("Mở ứng dụng khởi động", () => Process.Start(new ProcessStartInfo("ms-settings:startupapps") { UseShellExecute = true }));

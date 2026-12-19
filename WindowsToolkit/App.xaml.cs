@@ -1,3 +1,5 @@
+using System.IO;
+using System.Text;
 using System.Windows;
 using Application = System.Windows.Application;
 using MessageBox = System.Windows.MessageBox;
@@ -7,6 +9,8 @@ namespace WindowsToolkit;
 
 public partial class App : Application
 {
+    private static readonly object LogLock = new();
+
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -22,7 +26,8 @@ public partial class App : Application
         {
             WriteLog("WPF dispatcher exception", args.Exception);
             MessageBox.Show(
-                "Windows Toolkit gặp lỗi khi đang chạy. Chi tiết lỗi:\n\n" + args.Exception.Message,
+                "Windows Toolkit gặp lỗi khi đang chạy. Chi tiết lỗi:\n\n" + args.Exception.Message +
+                "\n\nNhật ký: " + LogFilePath,
                 "Windows Toolkit - Application Error",
                 MessageBoxButton.OK, MessageBoxImage.Error);
             args.Handled = true;
@@ -32,20 +37,23 @@ public partial class App : Application
         {
             var auth = new AuthService();
             AuthService.AuthProfile? profile = null;
+
+            // A stale or damaged remembered session must never prevent the login window
+            // from opening. AuthService also clears an unusable saved session.
             try
             {
                 profile = await auth.TryRestoreSessionAsync();
             }
             catch (Exception ex)
             {
-                WriteLog("Online session validation failed", ex);
+                WriteLog("Session restore failed; continuing to login screen", ex);
+                profile = null;
                 MessageBox.Show(
-                    "Windows Toolkit yêu cầu kết nối Internet để xác thực phiên đăng nhập.\n\n" +
-                    "Không thể xác thực với máy chủ. Hãy kiểm tra kết nối mạng rồi mở lại ứng dụng.\n\n" + ex.Message,
-                    "Windows Toolkit • Online Login Required",
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
-                Shutdown(-2);
-                return;
+                    "Không thể khôi phục phiên đăng nhập đã lưu. Windows Toolkit sẽ chuyển về màn hình đăng nhập.\n\n" +
+                    "Nếu lỗi tiếp tục xuất hiện, hãy gửi nhật ký cho nhà phát triển.\n\n" +
+                    "Nhật ký: " + LogFilePath,
+                    "Windows Toolkit - Session Recovery",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
             }
 
             if (profile is null)
@@ -69,13 +77,39 @@ public partial class App : Application
         {
             WriteLog("Application startup failed", ex);
             MessageBox.Show(
-                "Windows Toolkit không thể khởi động. Chi tiết lỗi:\n\n" + ex.Message,
+                "Windows Toolkit không thể khởi động. Chi tiết lỗi:\n\n" + ex.Message +
+                "\n\nNhật ký đầy đủ: " + LogFilePath,
                 "Windows Toolkit - Startup Error",
                 MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(-1);
         }
     }
 
-    // Không ghi nhật ký ra đĩa; lỗi được thông báo trực tiếp trong cửa sổ ứng dụng.
-    internal static void WriteLog(string heading, Exception? exception) { }
+    private static string LogDirectory =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "WindowsToolkit", "Logs");
+
+    private static string LogFilePath => Path.Combine(LogDirectory, "startup.log");
+
+    internal static void WriteLog(string heading, Exception? exception)
+    {
+        try
+        {
+            lock (LogLock)
+            {
+                Directory.CreateDirectory(LogDirectory);
+                var entry = new StringBuilder()
+                    .AppendLine("============================================================")
+                    .AppendLine(DateTimeOffset.Now.ToString("O"))
+                    .AppendLine(heading);
+                if (exception is not null)
+                    entry.AppendLine(exception.ToString());
+                File.AppendAllText(LogFilePath, entry.AppendLine().ToString(), Encoding.UTF8);
+            }
+        }
+        catch
+        {
+            // Logging must never become a second startup failure.
+        }
+    }
 }

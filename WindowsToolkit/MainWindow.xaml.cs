@@ -292,9 +292,9 @@ public partial class MainWindow : Window
         };
         var panel = new StackPanel { Margin = new Thickness(16) };
         panel.Children.Add(new TextBlock { Text = prompt, Foreground = System.Windows.Media.Brushes.White, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) });
-        var input = new TextBox { Text = initialValue, Padding = new Thickness(8), Margin = new Thickness(0, 0, 0, 12) };
+        var input = new System.Windows.Controls.TextBox { Text = initialValue, Padding = new Thickness(8), Margin = new Thickness(0, 0, 0, 12) };
         panel.Children.Add(input);
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = System.Windows.HorizontalAlignment.Right };
         var accepted = false;
         var ok = new Button { Content = "Xác nhận", MinWidth = 90, Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 0, 8, 0), IsDefault = true };
         var cancel = new Button { Content = "Hủy", MinWidth = 75, Padding = new Thickness(10, 6, 10, 6), IsCancel = true };

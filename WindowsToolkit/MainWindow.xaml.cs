@@ -741,7 +741,7 @@ public partial class MainWindow : Window
         SetPage("Quản lý dịch vụ", "Kiểm kê toàn bộ dịch vụ Windows, phân loại theo chức năng và đưa ra khuyến nghị dựa trên trạng thái thực tế.", "Mặc định chỉ quét và phân tích. Không tắt hàng loạt dịch vụ; bảo vệ Defender, Firewall, Windows Update, mạng, RPC, driver và dịch vụ lõi. Sao lưu trước mọi thay đổi.");
         AddAsyncAction("Quét chuyên sâu toàn bộ Windows Services", async progress => await Task.Run(() => _diagnostics.GetFullServiceInventory(progress)));
         AddAction("Kiểm tra nhóm dịch vụ tùy chọn hiện có", () => ShowOutput(_tools.GetServiceReport()));
-        AddAction("Áp dụng cấu hình dịch vụ tùy chọn", () => { if (Confirm("Áp dụng cấu hình dịch vụ tùy chọn? Các dịch vụ được liệt kê có thể bị thay đổi hoặc dừng.")) ShowOutput(_tools.ApplyServiceProfile()); }, true);
+        AddAction("Xem cấu hình dịch vụ tùy chọn (chế độ an toàn)", () => ShowOutput(_tools.ApplyServiceProfile()));
         AddAction("Khôi phục thiết lập dịch vụ ban đầu", () => { if (Confirm("Khôi phục kiểu khởi động và trạng thái chạy ban đầu của các dịch vụ?")) ShowOutput(_tools.RestoreServices()); });
     }
     private void Cleaner_Click(object s, RoutedEventArgs e)

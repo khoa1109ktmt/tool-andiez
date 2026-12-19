@@ -26,6 +26,7 @@ public partial class MainWindow : Window
     private readonly AuthService _auth;
     private readonly ToolkitService _tools = new();
     private readonly SystemDiagnosticsService _diagnostics = new();
+    private readonly SystemOptimizationService _optimizer = new();
     private readonly WindowsActivationService _activation = new();
     private readonly UpdateService _updater = new();
     private readonly DispatcherTimer _metricsTimer = new() { Interval = TimeSpan.FromSeconds(3) };
@@ -280,6 +281,31 @@ public partial class MainWindow : Window
         b.Click += (_, _) => { try { action(); } catch (Exception ex) { ShowOutput("ERROR: " + ex.Message); } };
         ActionPanel.Children.Add(b);
     }
+    private string? PromptForText(string title, string prompt, string initialValue = "")
+    {
+        var dialog = new Window
+        {
+            Title = title, Width = 460, Height = 190, Owner = this,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ResizeMode = ResizeMode.NoResize, WindowStyle = WindowStyle.ToolWindow,
+            Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(18, 29, 45))
+        };
+        var panel = new StackPanel { Margin = new Thickness(16) };
+        panel.Children.Add(new TextBlock { Text = prompt, Foreground = System.Windows.Media.Brushes.White, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) });
+        var input = new System.Windows.Controls.TextBox { Text = initialValue, Padding = new Thickness(8), Margin = new Thickness(0, 0, 0, 12) };
+        panel.Children.Add(input);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = System.Windows.HorizontalAlignment.Right };
+        var accepted = false;
+        var ok = new Button { Content = "Xác nhận", MinWidth = 90, Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 0, 8, 0), IsDefault = true };
+        var cancel = new Button { Content = "Hủy", MinWidth = 75, Padding = new Thickness(10, 6, 10, 6), IsCancel = true };
+        ok.Click += (_, _) => { accepted = true; dialog.DialogResult = true; };
+        buttons.Children.Add(ok); buttons.Children.Add(cancel); panel.Children.Add(buttons);
+        dialog.Content = panel;
+        dialog.Loaded += (_, _) => { input.Focus(); input.SelectAll(); };
+        dialog.ShowDialog();
+        return accepted ? input.Text.Trim() : null;
+    }
+
     private void ShowOutput(string value) { OutputBox.Visibility = Visibility.Visible; ProcessGrid.Visibility = Visibility.Collapsed; OutputBox.Text = value; StatusText.Text = "Hoàn tất • " + DateTime.Now.ToString("HH:mm:ss"); }
     private void AddAsyncAction(string label, Func<IProgress<string>, Task<string>> action, bool warning = false)
     {
@@ -742,15 +768,32 @@ public partial class MainWindow : Window
         SetPage("Quản lý dịch vụ", "Kiểm kê toàn bộ dịch vụ Windows, phân loại theo chức năng và đưa ra khuyến nghị dựa trên trạng thái thực tế.", "Mặc định chỉ quét và phân tích. Không tắt hàng loạt dịch vụ; bảo vệ Defender, Firewall, Windows Update, mạng, RPC, driver và dịch vụ lõi. Sao lưu trước mọi thay đổi.");
         AddAsyncAction("Quét chuyên sâu toàn bộ Windows Services", async progress => await Task.Run(() => _diagnostics.GetFullServiceInventory(progress)));
         AddAction("Kiểm tra nhóm dịch vụ tùy chọn hiện có", () => ShowOutput(_tools.GetServiceReport()));
-        AddAction("Xem cấu hình dịch vụ tùy chọn (chế độ an toàn)", () => ShowOutput(_tools.ApplyServiceProfile()));
-        AddAction("Khôi phục thiết lập dịch vụ ban đầu", () => { if (Confirm("Khôi phục kiểu khởi động và trạng thái chạy ban đầu của các dịch vụ?")) ShowOutput(_tools.RestoreServices()); });
+        AddAction("Disable / Enable từng Service (có kiểm soát)", () =>
+        {
+            var name = PromptForText("Quản lý Windows Service", "Nhập Service Name (ví dụ: SysMain, WSearch, Fax, RemoteRegistry):");
+            if (string.IsNullOrWhiteSpace(name)) return;
+            var mode = PromptForText("Chọn chế độ khởi động", "Nhập Disabled, Manual hoặc Automatic:", "Manual");
+            if (string.IsNullOrWhiteSpace(mode)) return;
+            if (!Confirm($"Thay đổi Service {name} sang {mode}? Windows Toolkit sẽ kiểm tra danh sách an toàn, phụ thuộc và sao lưu cấu hình trước khi áp dụng.")) return;
+            var stopNow = mode.Equals("Disabled", StringComparison.OrdinalIgnoreCase) &&
+                Confirm($"Nếu {name} đang chạy, bạn có muốn gửi lệnh dừng Service ngay bây giờ không? Chỉ chọn Có khi bạn chắc chắn không cần tính năng liên quan. Nếu chọn Không, cấu hình Disabled chỉ có hiệu lực cho lần khởi động tiếp theo.");
+            var startNow = mode.Equals("Automatic", StringComparison.OrdinalIgnoreCase) &&
+                Confirm($"Nếu {name} đang dừng, bạn có muốn khởi động Service ngay bây giờ không?");
+            ShowOutput(_optimizer.SetOptionalServiceStartup(name, mode, stopNow, startNow));
+        }, true);
+        AddAction("Khôi phục thay đổi Service gần nhất", () =>
+        {
+            if (Confirm("Khôi phục cấu hình và trạng thái Service từ bản sao lưu gần nhất?"))
+                ShowOutput(_optimizer.RestoreLatestServiceChange());
+        });
+        AddAction("Khuyến nghị tối ưu theo cấu hình máy", () => ShowOutput(_optimizer.GetHardwareOptimizationGuidance()));
     }
     private void Cleaner_Click(object s, RoutedEventArgs e)
     {
         SetPage("Dọn rác & bộ nhớ đệm", "Quét và dọn tệp tạm cùng bộ nhớ đệm của ứng dụng được hỗ trợ.", "Hãy đóng game, trình duyệt và Discord trước khi dọn. Cache sẽ được tạo lại khi cần nên lần mở game đầu tiên có thể tải chậm hơn. Không xóa cookie, mật khẩu, lịch sử duyệt web, dữ liệu game hay tài liệu cá nhân.");
         AddAsyncAction("Phân tích cache chuyên sâu theo ứng dụng", async progress => await Task.Run(() => _diagnostics.GetDeepCacheInventory(progress)));
         AddAsyncAction("Quét dung lượng cache hiện có", async progress => { progress.Report("10|Đang quét các thư mục tạm và cache..."); var result = await Task.Run(() => _tools.ScanCleanup(progress)); progress.Report("100|Đã quét xong."); return result; });
-        AddAsyncAction("Dọn tệp tạm & cache", async progress => { if (!Confirm("Xóa tệp trong các thư mục TEMP và cache đã liệt kê? Tệp đang được sử dụng sẽ được bỏ qua.")) return "Đã hủy thao tác dọn dẹp."; progress.Report("10|Đang dọn tệp tạm và cache..."); var result = await Task.Run(() => _tools.CleanCaches(progress)); progress.Report("100|Đã hoàn tất dọn dẹp."); return result; }, true);
+        AddAsyncAction("Dọn tệp tạm & cache an toàn (chỉ tệp cũ hơn 24 giờ)", async progress => { if (!Confirm("Chỉ xóa tệp cũ hơn 24 giờ trong TEMP, shader cache GPU và cache Discord. Không xóa cache trình duyệt, cookie, mật khẩu, profile, dữ liệu game hoặc file cá nhân. Tiếp tục?")) return "Đã hủy thao tác dọn dẹp."; return await Task.Run(() => _optimizer.CleanApprovedCaches(progress)); }, true);
         AddAction("Mở cài đặt Bộ nhớ Windows", () => Process.Start(new ProcessStartInfo("ms-settings:storagesense") { UseShellExecute = true }));
     }
     private void Gaming_Click(object s, RoutedEventArgs e)
@@ -808,6 +851,19 @@ public partial class MainWindow : Window
     {
         SetPage("Trung tâm khôi phục", "Quản lý các bản sao lưu cần thiết để hoàn tác thay đổi do ứng dụng thực hiện.", "Bản thiết lập dịch vụ được lưu trước lần chỉnh sửa đầu tiên. Bản sao lưu Registry chỉ dùng để khôi phục khi cần, không tự động nhập lại vào Windows.");
         AddAsyncAction("Kiểm tra Startup và Registry (chỉ đọc)", async progress => await Task.Run(() => _diagnostics.GetStartupAndRegistryAudit(progress)));
+        AddAction("Phân tích mục Startup HKCU và kiểm tra file đích", () => ShowOutput(_optimizer.AuditCurrentUserStartupEntries()));
+        AddAction("Xóa một mục Startup HKCU đã xác minh là mồ côi", () =>
+        {
+            var valueName = PromptForText("Startup Registry", "Nhập chính xác tên Value trong HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run:");
+            if (string.IsNullOrWhiteSpace(valueName)) return;
+            if (!Confirm($"Chỉ xóa Value '{valueName}' nếu file EXE đích không tồn tại. Windows Toolkit sẽ export Registry trước khi xóa. Tiếp tục?")) return;
+            ShowOutput(_optimizer.RemoveMissingCurrentUserStartupEntry(valueName));
+        }, true);
+        AddAction("Khôi phục Registry backup gần nhất", () =>
+        {
+            if (Confirm("Nhập lại Registry backup gần nhất do Windows Toolkit tạo? Các giá trị được sao lưu sẽ được phục hồi; những giá trị mới không bị xóa."))
+                ShowOutput(_optimizer.RestoreLatestRegistryBackup());
+        }, true);
         AddAction("Mở thư mục sao lưu", () => _tools.OpenBackupFolder());
         AddAction("Khôi phục thiết lập dịch vụ", () => { if (Confirm("Khôi phục thiết lập khởi động dịch vụ từ bản sao lưu ban đầu?")) ShowOutput(_tools.RestoreServices()); });
         AddAction("Mở ứng dụng khởi động", () => Process.Start(new ProcessStartInfo("ms-settings:startupapps") { UseShellExecute = true }));
@@ -817,6 +873,9 @@ public partial class MainWindow : Window
     {
         SetPage("Kiểm tra CPU", "Kiểm tra tải CPU và liệt kê các tiến trình đang sử dụng tài nguyên.", "Chức năng chỉ chẩn đoán, không tự ý dừng tiến trình hay dịch vụ. Dùng kết quả hiển thị để xác định ứng dụng gây tải CPU cao.");
         AddAsyncAction("Phân tích CPU chuyên sâu (lấy mẫu 1 giây)", async progress => await _diagnostics.GetDeepCpuReportAsync(progress));
+        AddAction("Ghi nhận mốc hiệu năng trước tối ưu", () => ShowOutput(_optimizer.SavePerformanceBaseline()));
+        AddAction("So sánh hiệu năng với mốc đã lưu", () => ShowOutput(_optimizer.ComparePerformanceToBaseline()));
+        AddAction("Khuyến nghị tối ưu theo phần cứng", () => ShowOutput(_optimizer.GetHardwareOptimizationGuidance()));
         AddAction("Tạo báo cáo CPU / tiến trình cơ bản", () => ShowOutput(_tools.GetCpuReport()));
         AddAction("Mở Trình quản lý tác vụ", () => Process.Start("taskmgr.exe"));
     }

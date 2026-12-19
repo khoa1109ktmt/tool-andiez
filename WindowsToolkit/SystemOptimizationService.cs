@@ -450,4 +450,33 @@ public sealed class SystemOptimizationService
         b.AppendLine("\r\nĐây là ảnh chụp tại hai thời điểm, không phải benchmark hiệu năng. Đóng/mở ứng dụng, cập nhật nền, nhiệt độ và tải game có thể làm sai lệch kết quả. Muốn kết luận cần đo lặp lại trong cùng điều kiện.");
         return b.ToString();
     }
+
+    public string RestoreLatestRegistryBackup()
+    {
+        RequireAdministrator();
+        EnsureDirectories();
+        var backupFile = Directory.EnumerateFiles(RegistryBackupDirectory, "*.reg")
+            .OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
+        if (backupFile is null) return "Chưa có Registry backup do Windows Toolkit tạo để khôi phục.";
+
+        using var process = new Process();
+        process.StartInfo = new ProcessStartInfo("reg.exe", $"import \"{backupFile}\"")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        process.Start();
+        var output = process.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd();
+        if (!process.WaitForExit(15000))
+        {
+            try { process.Kill(true); } catch { }
+            throw new TimeoutException("reg.exe import bị treo. Không thể xác minh việc khôi phục.");
+        }
+        if (process.ExitCode != 0)
+            throw new InvalidOperationException("Windows không nhập được Registry backup: " + output);
+        return $"ĐÃ NHẬP REGISTRY BACKUP\r\nTệp: {backupFile}\r\nKết quả: {output}\r\nLưu ý: .reg nhập lại các giá trị đã sao lưu; không xóa những giá trị mới được tạo sau thời điểm backup.";
+    }
+
 }

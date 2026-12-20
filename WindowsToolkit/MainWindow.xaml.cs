@@ -1,3 +1,4 @@
+using System.Text;
 using System.Diagnostics;
 using System.ComponentModel;
 using System.IO;

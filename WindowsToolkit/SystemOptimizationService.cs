@@ -399,7 +399,7 @@ public sealed class SystemOptimizationService
             .OrderByDescending(Directory.GetLastWriteTimeUtc).FirstOrDefault();
         if (folder is null) return "Chưa có bản sao lưu tối ưu tự động để khôi phục.";
 
-        var b = new StringBuilder("KHÔI PHỤC LẦN TỐI ƯU SERVICES GẦN NHẤT\\r\\n");
+        var b = new StringBuilder("KHÔI PHỤC LẦN TỐI ƯU SERVICES GẦN NHẤT\r\n");
         var restored = 0; var failed = 0;
         foreach (var file in Directory.EnumerateFiles(folder, "*.json"))
         {
@@ -443,7 +443,7 @@ public sealed class SystemOptimizationService
             }
             catch (Exception ex) { b.AppendLine($"[LỖI] {Path.GetFileName(file)}: {ex.Message}"); failed++; }
         }
-        b.AppendLine($"\\r\\nTổng kết: {restored} khôi phục • {failed} lỗi.");
+        b.AppendLine($"\r\nTổng kết: {restored} khôi phục • {failed} lỗi.");
         b.AppendLine("Bản sao lưu vẫn được giữ lại để đối chiếu.");
         return b.ToString();
     }

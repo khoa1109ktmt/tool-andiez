@@ -279,6 +279,153 @@ public sealed class SystemOptimizationService
         return $"ĐÃ KHÔI PHỤC: {backup.Name}\r\nStartMode ban đầu: {backup.StartMode}\r\nTrạng thái hiện tại: {verified.State}\r\nNguồn sao lưu: {backupFile}";
     }
 
+    private static readonly string[] AutomaticServiceCandidates =
+    {
+        "RemoteRegistry", "Fax", "RetailDemo", "MapsBroker", "WMPNetworkSvc"
+    };
+
+    public string CheckAutomaticServiceOptimization()
+    {
+        var b = new StringBuilder("KIỂM TRA DỊCH VỤ CÓ THỂ TỐI ƯU TỰ ĐỘNG\r\n");
+        b.AppendLine("Chỉ xét nhóm dịch vụ tùy chọn đã được đánh giá trước; không đụng tới dịch vụ lõi, bảo mật, mạng, âm thanh, driver, tìm kiếm Windows, SysMain hoặc dịch vụ Xbox/Game.");
+        var eligible = 0;
+        foreach (var name in AutomaticServiceCandidates)
+        {
+            try
+            {
+                var service = ReadService(name);
+                var reason = ProtectedServices.Contains(name) ? "BẢO VỆ" :
+                    HasDependents(name) ? "BỎ QUA - CÓ DỊCH VỤ PHỤ THUỘC ĐANG CHẠY" :
+                    service.StartMode.Equals("Disabled", StringComparison.OrdinalIgnoreCase) ? "ĐÃ TẮT" :
+                    "ĐỦ ĐIỀU KIỆN ĐỂ TỐI ƯU";
+                if (reason == "ĐỦ ĐIỀU KIỆN ĐỂ TỐI ƯU") eligible++;
+                b.AppendLine($"[{reason}] {service.DisplayName} ({name}) • {service.State} • Startup: {service.StartMode}");
+            }
+            catch (Exception ex) { b.AppendLine($"[KHÔNG CÓ / KHÔNG ĐỌC ĐƯỢC] {name} • {ex.Message}"); }
+        }
+        b.AppendLine($"\r\nTổng dịch vụ đủ điều kiện: {eligible}");
+        b.AppendLine("Lưu ý: danh sách này là nhóm dịch vụ tùy chọn có thể tối ưu theo chính sách an toàn, không khẳng định mọi máy đều không sử dụng chúng. Các dịch vụ không nằm trong danh sách sẽ không bị thay đổi.");
+        return b.ToString();
+    }
+
+    public string OptimizeOptionalServicesAutomatically(IProgress<string>? progress = null)
+    {
+        RequireAdministrator();
+        EnsureDirectories();
+        var batchId = "Auto_" + DateTime.Now.ToString("yyyyMMdd_HHmmss_fff");
+        var batchDirectory = Path.Combine(ServiceBackupDirectory, batchId);
+        Directory.CreateDirectory(batchDirectory);
+        var b = new StringBuilder("KẾT QUẢ TỐI ƯU WINDOWS SERVICES TỰ ĐỘNG\r\n");
+        b.AppendLine("Đã tạo thư mục sao lưu trước khi thay đổi: " + batchDirectory);
+        var changed = 0; var skipped = 0; var failed = 0;
+        for (var i = 0; i < AutomaticServiceCandidates.Length; i++)
+        {
+            var name = AutomaticServiceCandidates[i];
+            try
+            {
+                var service = ReadService(name);
+                if (service.StartMode.Equals("Disabled", StringComparison.OrdinalIgnoreCase))
+                {
+                    b.AppendLine($"[ĐÃ TẮT TỪ TRƯỚC] {service.DisplayName} ({name})");
+                    skipped++;
+                    continue;
+                }
+                if (ProtectedServices.Contains(name) || HasDependents(name))
+                {
+                    b.AppendLine($"[BỎ QUA - AN TOÀN] {service.DisplayName} ({name}): dịch vụ được bảo vệ hoặc có dịch vụ phụ thuộc đang chạy.");
+                    skipped++;
+                    continue;
+                }
+
+                var backup = new ServiceBackup(name, service.StartMode,
+                    service.State.Equals("Running", StringComparison.OrdinalIgnoreCase), DateTime.Now);
+                var backupPath = Path.Combine(batchDirectory, name + ".json");
+                File.WriteAllText(backupPath, JsonSerializer.Serialize(backup, new JsonSerializerOptions { WriteIndented = true }));
+                try
+                {
+                    RunSc("config", name, "start=", "disabled");
+                    if (service.State.Equals("Running", StringComparison.OrdinalIgnoreCase))
+                    {
+                        RunSc("stop", name);
+                        var stopped = false;
+                        for (var attempt = 0; attempt < 20; attempt++)
+                        {
+                            Thread.Sleep(500);
+                            if (ReadService(name).State.Equals("Stopped", StringComparison.OrdinalIgnoreCase))
+                            { stopped = true; break; }
+                        }
+                        if (!stopped) throw new TimeoutException("Service không dừng trong 10 giây.");
+                    }
+                    var verified = ReadService(name);
+                    if (!verified.StartMode.Equals("Disabled", StringComparison.OrdinalIgnoreCase) ||
+                        verified.State.Equals("Running", StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException("Windows chưa xác nhận trạng thái Disabled/Stopped.");
+                    b.AppendLine($"[ĐÃ TỐI ƯU] {verified.DisplayName} ({name}) • Disabled • Stopped");
+                    changed++;
+                }
+                catch
+                {
+                    try
+                    {
+                        RunSc("config", name, "start=", StartupArgument(service.StartMode));
+                        if (service.State.Equals("Running", StringComparison.OrdinalIgnoreCase) &&
+                            ReadService(name).State.Equals("Stopped", StringComparison.OrdinalIgnoreCase))
+                            RunSc("start", name);
+                    }
+                    catch { }
+                    if (File.Exists(backupPath)) File.Delete(backupPath);
+                    throw;
+                }
+            }
+            catch (Exception ex)
+            {
+                b.AppendLine($"[THẤT BẠI / BỎ QUA] {name}: {ex.Message}");
+                failed++;
+            }
+            progress?.Report($"{(i + 1) * 100 / AutomaticServiceCandidates.Length}|Đang xử lý Services ({i + 1}/{AutomaticServiceCandidates.Length})...");
+        }
+        b.AppendLine($"\r\nTổng kết: {changed} đã tắt • {skipped} bỏ qua • {failed} lỗi.");
+        b.AppendLine("Không thay đổi SysMain, Windows Search, dịch vụ Xbox/Game hoặc dịch vụ lõi.");
+        b.AppendLine("Có thể khôi phục toàn bộ thay đổi của lần tối ưu gần nhất bằng chức năng khôi phục.");
+        progress?.Report("100|Đã hoàn tất tối ưu Services và kiểm tra lại trạng thái.");
+        return b.ToString();
+    }
+
+    public string RestoreLatestAutomaticServiceOptimization()
+    {
+        RequireAdministrator();
+        EnsureDirectories();
+        var folder = Directory.EnumerateDirectories(ServiceBackupDirectory, "Auto_*")
+            .OrderByDescending(Directory.GetLastWriteTimeUtc).FirstOrDefault();
+        if (folder is null) return "Chưa có bản sao lưu tối ưu tự động để khôi phục.";
+        var b = new StringBuilder("KHÔI PHỤC LẦN TỐI ƯU SERVICES GẦN NHẤT\r\n");
+        var restored = 0; var failed = 0;
+        foreach (var file in Directory.EnumerateFiles(folder, "*.json"))
+        {
+            try
+            {
+                var backup = JsonSerializer.Deserialize<ServiceBackup>(File.ReadAllText(file))
+                    ?? throw new InvalidDataException("Bản sao lưu không hợp lệ.");
+                if (!AutomaticServiceCandidates.Contains(backup.Name, StringComparer.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Service không thuộc nhóm tự động.");
+                RunSc("config", backup.Name, "start=", StartupArgument(backup.StartMode));
+                var current = ReadService(backup.Name);
+                if (backup.WasRunning && current.State.Equals("Stopped", StringComparison.OrdinalIgnoreCase))
+                    RunSc("start", backup.Name);
+                var verified = ReadService(backup.Name);
+                if (!verified.StartMode.Equals(backup.StartMode, StringComparison.OrdinalIgnoreCase) &&
+                    !(backup.StartMode.Equals("Automatic", StringComparison.OrdinalIgnoreCase) && verified.StartMode.Equals("Auto", StringComparison.OrdinalIgnoreCase)))
+                    throw new InvalidOperationException("Không xác minh được Startup mode sau khôi phục.");
+                b.AppendLine($"[ĐÃ KHÔI PHỤC] {backup.Name} • {verified.StartMode} • {verified.State}");
+                restored++;
+            }
+            catch (Exception ex) { b.AppendLine($"[LỖI] {Path.GetFileName(file)}: {ex.Message}"); failed++; }
+        }
+        b.AppendLine($"\r\nTổng kết: {restored} khôi phục • {failed} lỗi.");
+        b.AppendLine("Bản sao lưu vẫn được giữ lại để đối chiếu.");
+        return b.ToString();
+    }
+
     public string AuditCurrentUserStartupEntries()
     {
         var path = @"Software\Microsoft\Windows\CurrentVersion\Run";

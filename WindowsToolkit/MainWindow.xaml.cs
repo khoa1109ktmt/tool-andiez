@@ -765,28 +765,26 @@ public partial class MainWindow : Window
     private void Dashboard_Click(object s, RoutedEventArgs e) => ShowDashboard();
     private void Services_Click(object s, RoutedEventArgs e)
     {
-        SetPage("Quản lý dịch vụ", "Kiểm kê toàn bộ dịch vụ Windows, phân loại theo chức năng và đưa ra khuyến nghị dựa trên trạng thái thực tế.", "Mặc định chỉ quét và phân tích. Không tắt hàng loạt dịch vụ; bảo vệ Defender, Firewall, Windows Update, mạng, RPC, driver và dịch vụ lõi. Sao lưu trước mọi thay đổi.");
-        AddAsyncAction("Quét chuyên sâu toàn bộ Windows Services", async progress => await Task.Run(() => _diagnostics.GetFullServiceInventory(progress)));
-        AddAction("Kiểm tra nhóm dịch vụ tùy chọn hiện có", () => ShowOutput(_tools.GetServiceReport()));
-        AddAction("Disable / Enable từng Service (có kiểm soát)", () =>
+        SetPage("Quản lý dịch vụ", "Ba bước: quét toàn bộ dịch vụ, kiểm tra dịch vụ tùy chọn và tối ưu tự động chỉ bằng một lần nhấn.", "Tối ưu tự động cần quyền Administrator. Ứng dụng chỉ tắt nhóm dịch vụ tùy chọn đã đánh giá, tự sao lưu và xác minh; dịch vụ lõi, bảo mật, mạng, âm thanh, driver, Windows Search, SysMain và Xbox/Game được giữ nguyên.");
+        AddAsyncAction("1. QUÉT • Toàn bộ Windows Services", async progress => await Task.Run(() => _diagnostics.GetFullServiceInventory(progress)));
+        AddAsyncAction("2. KIỂM TRA • Phân tích dịch vụ có thể tối ưu", async progress => await Task.Run(() =>
         {
-            var name = PromptForText("Quản lý Windows Service", "Nhập Service Name (ví dụ: SysMain, WSearch, Fax, RemoteRegistry):");
-            if (string.IsNullOrWhiteSpace(name)) return;
-            var mode = PromptForText("Chọn chế độ khởi động", "Nhập Disabled, Manual hoặc Automatic:", "Manual");
-            if (string.IsNullOrWhiteSpace(mode)) return;
-            if (!Confirm($"Thay đổi Service {name} sang {mode}? Windows Toolkit sẽ kiểm tra danh sách an toàn, phụ thuộc và sao lưu cấu hình trước khi áp dụng.")) return;
-            var stopNow = mode.Equals("Disabled", StringComparison.OrdinalIgnoreCase) &&
-                Confirm($"Nếu {name} đang chạy, bạn có muốn gửi lệnh dừng Service ngay bây giờ không? Chỉ chọn Có khi bạn chắc chắn không cần tính năng liên quan. Nếu chọn Không, cấu hình Disabled chỉ có hiệu lực cho lần khởi động tiếp theo.");
-            var startNow = mode.Equals("Automatic", StringComparison.OrdinalIgnoreCase) &&
-                Confirm($"Nếu {name} đang dừng, bạn có muốn khởi động Service ngay bây giờ không?");
-            ShowOutput(_optimizer.SetOptionalServiceStartup(name, mode, stopNow, startNow));
+            progress.Report("20|Đang đối chiếu danh sách dịch vụ tùy chọn và quan hệ phụ thuộc...");
+            var result = _optimizer.CheckAutomaticServiceOptimization();
+            progress.Report("100|Đã hoàn tất kiểm tra dịch vụ.");
+            return result;
+        }));
+        AddAsyncAction("3. XỬ LÝ • TỐI ƯU TỰ ĐỘNG", async progress =>
+        {
+            if (!Confirm("Windows Toolkit sẽ tự động tắt các dịch vụ tùy chọn nằm trong danh sách an toàn (RemoteRegistry, Fax, RetailDemo, MapsBroker, WMPNetworkSvc) nếu chúng tồn tại và không có dịch vụ đang phụ thuộc. Cấu hình được sao lưu trước từng thay đổi. Không tắt dịch vụ lõi, bảo mật, mạng, âm thanh, driver, Windows Search, SysMain hoặc Xbox/Game. Tiếp tục?"))
+                return "Đã hủy tối ưu. Không có dịch vụ nào bị thay đổi.";
+            return await Task.Run(() => _optimizer.OptimizeOptionalServicesAutomatically(progress));
         }, true);
-        AddAction("Khôi phục thay đổi Service gần nhất", () =>
+        AddAction("Khôi phục toàn bộ lần tối ưu tự động gần nhất", () =>
         {
-            if (Confirm("Khôi phục cấu hình và trạng thái Service từ bản sao lưu gần nhất?"))
-                ShowOutput(_optimizer.RestoreLatestServiceChange());
-        });
-        AddAction("Khuyến nghị tối ưu theo cấu hình máy", () => ShowOutput(_optimizer.GetHardwareOptimizationGuidance()));
+            if (Confirm("Khôi phục cấu hình và trạng thái ban đầu của tất cả Services đã thay đổi trong lần tối ưu tự động gần nhất?"))
+                ShowOutput(_optimizer.RestoreLatestAutomaticServiceOptimization());
+        }, true);
     }
     private void Cleaner_Click(object s, RoutedEventArgs e)
     {

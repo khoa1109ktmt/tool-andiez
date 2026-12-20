@@ -847,25 +847,54 @@ public partial class MainWindow : Window
     }
     private void Restore_Click(object s, RoutedEventArgs e)
     {
-        SetPage("Trung tâm khôi phục", "Quản lý các bản sao lưu cần thiết để hoàn tác thay đổi do ứng dụng thực hiện.", "Bản thiết lập dịch vụ được lưu trước lần chỉnh sửa đầu tiên. Bản sao lưu Registry chỉ dùng để khôi phục khi cần, không tự động nhập lại vào Windows.");
-        AddAsyncAction("Kiểm tra Startup và Registry (chỉ đọc)", async progress => await Task.Run(() => _diagnostics.GetStartupAndRegistryAudit(progress)));
-        AddAction("Phân tích mục Startup HKCU và kiểm tra file đích", () => ShowOutput(_optimizer.AuditCurrentUserStartupEntries()));
-        AddAction("Xóa một mục Startup HKCU đã xác minh là mồ côi", () =>
+        SetPage("Trung tâm khôi phục", "Ba bước: quét bản sao lưu, kiểm tra khả năng khôi phục và hoàn tác tự động các thay đổi gần nhất do Windows Toolkit thực hiện.", "Chế độ tự động chỉ phục hồi các bản sao lưu trong phạm vi Windows Toolkit quản lý: cấu hình Services từ lần tối ưu tự động gần nhất và Registry HKCU Run. Không tự chạy System Restore, không xóa dữ liệu người dùng và không khôi phục bản sao lưu không xác định.");
+        AddAsyncAction("1. QUÉT • Bản sao lưu và dữ liệu có thể khôi phục", async progress =>
         {
-            var valueName = PromptForText("Startup Registry", "Nhập chính xác tên Value trong HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run:");
-            if (string.IsNullOrWhiteSpace(valueName)) return;
-            if (!Confirm($"Chỉ xóa Value '{valueName}' nếu file EXE đích không tồn tại. Windows Toolkit sẽ export Registry trước khi xóa. Tiếp tục?")) return;
-            ShowOutput(_optimizer.RemoveMissingCurrentUserStartupEntry(valueName));
-        }, true);
-        AddAction("Khôi phục Registry backup gần nhất", () =>
+            progress.Report("15|Đang kiểm tra Startup và Registry...");
+            var audit = await Task.Run(() => _diagnostics.GetStartupAndRegistryAudit(progress));
+            progress.Report("100|Đã hoàn tất quét dữ liệu khôi phục.");
+            return "KẾT QUẢ QUÉT TRUNG TÂM KHÔI PHỤC\r\n\r\n" + audit +
+                   "\r\n\r\nCác bản sao lưu do ứng dụng tạo được lưu trong thư mục dữ liệu Windows Toolkit. Chọn Kiểm tra để xem phạm vi và rủi ro trước khi khôi phục.";
+        });
+        AddAsyncAction("2. KIỂM TRA • Đánh giá phạm vi khôi phục", async progress =>
         {
-            if (Confirm("Nhập lại Registry backup gần nhất do Windows Toolkit tạo? Các giá trị được sao lưu sẽ được phục hồi; những giá trị mới không bị xóa."))
-                ShowOutput(_optimizer.RestoreLatestRegistryBackup());
+            progress.Report("20|Đang kiểm tra các mục Startup và Registry...");
+            var audit = await Task.Run(() => _optimizer.AuditCurrentUserStartupEntries());
+            progress.Report("70|Đang đối chiếu danh mục bản sao lưu...");
+            var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WindowsToolkit");
+            var backups = Directory.Exists(folder)
+                ? Directory.GetFiles(folder, "*", SearchOption.AllDirectories)
+                    .Where(p => p.Contains("Backup", StringComparison.OrdinalIgnoreCase) || p.Contains("backup", StringComparison.OrdinalIgnoreCase))
+                    .Select(p => new FileInfo(p))
+                    .OrderByDescending(p => p.LastWriteTime)
+                    .Take(40)
+                    .Select(p => $"{p.LastWriteTime:yyyy-MM-dd HH:mm:ss} • {p.Length:N0} bytes • {Path.GetRelativePath(folder, p.FullName)}")
+                    .ToArray()
+                : Array.Empty<string>();
+            progress.Report("100|Đã hoàn tất kiểm tra.");
+            return "ĐÁNH GIÁ KHÔI PHỤC\r\n\r\n" + audit +
+                   "\r\n\r\nBẢN SAO LƯU PHÁT HIỆN (tối đa 40 tệp mới nhất)\r\n" +
+                   (backups.Length == 0 ? "Chưa tìm thấy tệp sao lưu trong thư mục dữ liệu mặc định." : string.Join("\r\n", backups)) +
+                   "\r\n\r\nLưu ý: chỉ các bản sao lưu đúng định dạng và đúng phạm vi do Windows Toolkit tạo mới được phép tự động phục hồi.";
+        });
+        AddAsyncAction("3. XỬ LÝ • KHÔI PHỤC TỰ ĐỘNG", async progress =>
+        {
+            if (!Confirm("Windows Toolkit sẽ thử hoàn tác lần tối ưu Services tự động gần nhất và nhập lại Registry backup HKCU Run gần nhất do ứng dụng tạo. Thao tác có thể khôi phục mục Startup cũ; không tác động HKLM, dữ liệu cá nhân, file game hoặc điểm System Restore. Bạn có muốn tiếp tục?"))
+                return "Đã hủy. Không có thay đổi nào được thực hiện.";
+            return await Task.Run(() =>
+            {
+                var report = new StringBuilder("KẾT QUẢ KHÔI PHỤC TỰ ĐỘNG\r\n");
+                progress.Report("10|Đang khôi phục cấu hình Services...");
+                try { report.AppendLine(_optimizer.RestoreLatestAutomaticServiceOptimization()); }
+                catch (Exception ex) { report.AppendLine("[LỖI SERVICES] " + ex.Message); }
+                progress.Report("60|Đang khôi phục Registry HKCU Run...");
+                try { report.AppendLine(_optimizer.RestoreLatestRegistryBackup()); }
+                catch (Exception ex) { report.AppendLine("[LỖI REGISTRY] " + ex.Message); }
+                progress.Report("100|Đã hoàn tất quy trình khôi phục.");
+                report.AppendLine("Lưu ý: mục không có bản sao lưu hợp lệ sẽ được bỏ qua; hãy đọc từng kết quả ở trên.");
+                return report.ToString();
+            });
         }, true);
-        AddAction("Mở thư mục sao lưu", () => _tools.OpenBackupFolder());
-        AddAction("Khôi phục thiết lập dịch vụ", () => { if (Confirm("Khôi phục thiết lập khởi động dịch vụ từ bản sao lưu ban đầu?")) ShowOutput(_tools.RestoreServices()); });
-        AddAction("Mở ứng dụng khởi động", () => Process.Start(new ProcessStartInfo("ms-settings:startupapps") { UseShellExecute = true }));
-        AddAction("Mở cài đặt hiệu ứng hình ảnh", () => Process.Start(new ProcessStartInfo("SystemPropertiesPerformance.exe") { UseShellExecute = true }));
     }
     private void CpuFix_Click(object s, RoutedEventArgs e)
     {

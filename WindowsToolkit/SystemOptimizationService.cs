@@ -398,6 +398,7 @@ public sealed class SystemOptimizationService
         var folder = Directory.EnumerateDirectories(ServiceBackupDirectory, "Auto_*")
             .OrderByDescending(Directory.GetLastWriteTimeUtc).FirstOrDefault();
         if (folder is null) return "Chưa có bản sao lưu tối ưu tự động để khôi phục.";
+
         var b = new StringBuilder("KHÔI PHỤC LẦN TỐI ƯU SERVICES GẦN NHẤT\r\n");
         var restored = 0; var failed = 0;
         foreach (var file in Directory.EnumerateFiles(folder, "*.json"))
@@ -408,15 +409,36 @@ public sealed class SystemOptimizationService
                     ?? throw new InvalidDataException("Bản sao lưu không hợp lệ.");
                 if (!AutomaticServiceCandidates.Contains(backup.Name, StringComparer.OrdinalIgnoreCase))
                     throw new InvalidOperationException("Service không thuộc nhóm tự động.");
+
                 RunSc("config", backup.Name, "start=", StartupArgument(backup.StartMode));
                 var current = ReadService(backup.Name);
+                var expectedState = backup.WasRunning ? "Running" : "Stopped";
+
                 if (backup.WasRunning && current.State.Equals("Stopped", StringComparison.OrdinalIgnoreCase))
                     RunSc("start", backup.Name);
-                var verified = ReadService(backup.Name);
-                if (!verified.StartMode.Equals(backup.StartMode, StringComparison.OrdinalIgnoreCase) &&
-                    !(backup.StartMode.Equals("Automatic", StringComparison.OrdinalIgnoreCase) && verified.StartMode.Equals("Auto", StringComparison.OrdinalIgnoreCase)))
+                else if (!backup.WasRunning && current.State.Equals("Running", StringComparison.OrdinalIgnoreCase))
+                    RunSc("stop", backup.Name);
+
+                var stateRestored = false;
+                for (var attempt = 0; attempt < 30; attempt++)
+                {
+                    var verified = ReadService(backup.Name);
+                    if (verified.State.Equals(expectedState, StringComparison.OrdinalIgnoreCase))
+                    {
+                        stateRestored = true;
+                        break;
+                    }
+                    Thread.Sleep(500);
+                }
+
+                var final = ReadService(backup.Name);
+                if (!final.StartMode.Equals(backup.StartMode, StringComparison.OrdinalIgnoreCase) &&
+                    !(backup.StartMode.Equals("Automatic", StringComparison.OrdinalIgnoreCase) && final.StartMode.Equals("Auto", StringComparison.OrdinalIgnoreCase)))
                     throw new InvalidOperationException("Không xác minh được Startup mode sau khôi phục.");
-                b.AppendLine($"[ĐÃ KHÔI PHỤC] {backup.Name} • {verified.StartMode} • {verified.State}");
+                if (!stateRestored || !final.State.Equals(expectedState, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException($"Không khôi phục được trạng thái {expectedState}; trạng thái hiện tại: {final.State}.");
+
+                b.AppendLine($"[ĐÃ KHÔI PHỤC] {backup.Name} • {final.StartMode} • {final.State}");
                 restored++;
             }
             catch (Exception ex) { b.AppendLine($"[LỖI] {Path.GetFileName(file)}: {ex.Message}"); failed++; }

@@ -76,7 +76,7 @@ public sealed class WindowsActivationDoctorService
                 if (candidate == 1) break;
             }
         }
-        catch (Exception ex)
+        catch
         {
             status = "Không đọc được WMI";
         }

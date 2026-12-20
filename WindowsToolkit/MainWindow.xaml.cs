@@ -861,7 +861,7 @@ public partial class MainWindow : Window
             progress.Report("20|Đang kiểm tra các mục Startup và Registry...");
             var audit = await Task.Run(() => _optimizer.AuditCurrentUserStartupEntries());
             progress.Report("70|Đang đối chiếu danh mục bản sao lưu...");
-            var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WindowsToolkit");
+            var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "WindowsToolkit");
             var backups = Directory.Exists(folder)
                 ? Directory.GetFiles(folder, "*", SearchOption.AllDirectories)
                     .Where(p => p.Contains("Backup", StringComparison.OrdinalIgnoreCase) || p.Contains("backup", StringComparison.OrdinalIgnoreCase))
